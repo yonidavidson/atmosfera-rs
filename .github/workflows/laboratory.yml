@@ -1,0 +1,72 @@
+name: Test, verify and publish
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 13 * * *'
+    - cron: '17 1,7,19 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: laboratory-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.90.0 --profile minimal --component rustfmt,clippy --target wasm32-unknown-unknown
+      - run: rustup default 1.90.0
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo clippy --locked --lib --target wasm32-unknown-unknown -- -D warnings
+      - run: cargo test --locked
+      - run: cargo test --locked --manifest-path film/Cargo.toml
+      - run: |
+          sha256sum -c docs/archive.sha256
+          cargo run --locked --bin replay
+          cmp target/before.csv film/before.csv
+          cmp target/reveal.csv film/reveal.csv
+          git diff --exit-code -- web/data/replay.json
+  publish:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    needs: test
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - run: |
+          rustup toolchain install 1.90.0 --profile minimal --target wasm32-unknown-unknown
+          rustup default 1.90.0
+      - name: Freeze first, then verify
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        env:
+          MODE: ${{ (github.event.schedule == '17 13 * * *' || github.event_name == 'workflow_dispatch') && 'issue' || 'verify' }}
+        run: bash scripts/validate.sh "$MODE"
+      - name: Build browser application
+        run: |
+          dist=wasm-bindgen-0.2.105-x86_64-unknown-linux-musl
+          curl -fsSL --retry 3 "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.105/$dist.tar.gz" -o "$RUNNER_TEMP/wbg.tgz"
+          echo "b391448c4926ac4b11425a6752484d85164e72489d97804461d5e868c643b88a  $RUNNER_TEMP/wbg.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/wbg.tgz" -C "$RUNNER_TEMP" "$dist/wasm-bindgen"
+          export PATH="$RUNNER_TEMP/$dist:$PATH"
+          bash scripts/build.sh
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+      - uses: actions/deploy-pages@v4
+        id: deploy

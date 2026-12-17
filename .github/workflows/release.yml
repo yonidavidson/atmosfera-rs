@@ -21,7 +21,11 @@ jobs:
           echo "VERSION_TAG=$tag" >> "$GITHUB_ENV"
           cargo test --locked
           cargo test --manifest-path film/Cargo.toml --locked
-          cargo install --locked wasm-bindgen-cli --version 0.2.105
+          dist=wasm-bindgen-0.2.105-x86_64-unknown-linux-musl
+          curl -fsSL --retry 3 "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.105/$dist.tar.gz" -o "$RUNNER_TEMP/wbg.tgz"
+          echo "b391448c4926ac4b11425a6752484d85164e72489d97804461d5e868c643b88a  $RUNNER_TEMP/wbg.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/wbg.tgz" -C "$RUNNER_TEMP" "$dist/wasm-bindgen"
+          export PATH="$RUNNER_TEMP/$dist:$PATH"
           bash scripts/build.sh
           cargo package --locked
           (cd web && zip -qr ../atmosfera-web.zip .)
