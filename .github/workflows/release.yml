@@ -1,0 +1,31 @@
+name: Versioned release
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: |
+          rustup toolchain install 1.90.0 --profile minimal --target wasm32-unknown-unknown
+          rustup default 1.90.0
+          tag="v$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then test "$tag" = "$GITHUB_REF_NAME"; fi
+          echo "VERSION_TAG=$tag" >> "$GITHUB_ENV"
+          cargo test --locked
+          cargo test --manifest-path film/Cargo.toml --locked
+          cargo install --locked wasm-bindgen-cli --version 0.2.105
+          bash scripts/build.sh
+          cargo package --locked
+          (cd web && zip -qr ../atmosfera-web.zip .)
+          sha256sum atmosfera-web.zip web/film.mp4 target/package/*.crate > SHA256SUMS
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$VERSION_TAG" --target "$GITHUB_SHA" --generate-notes atmosfera-web.zip web/film.mp4 web/captions.vtt target/package/*.crate SHA256SUMS
