@@ -1,0 +1,47 @@
+1.50|4.11|What if you could predict|tomorrow’s weather,
+4.11|6.28|using nothing but your phone?
+7.10|8.76|Make your best guess.
+8.76|11.73|Then put it beside|a thermometer reading,
+11.73|13.45|and measure the gap.
+14.40|16.58|Think of the air above the Atlantic.
+16.58|19.45|It’s already on its way somewhere else.
+20.70|22.58|Divide the sky into a grid.
+22.58|26.20|In each cell, equations describe|how air moves,
+26.20|28.09|warms and cools.
+28.70|32.00|Supercomputers do this|for the whole planet.
+33.00|34.77|Let’s try something smaller.
+34.77|38.08|One airport, on the edge|of New York City.
+38.70|41.02|These are real temperature readings
+41.02|43.10|from Kennedy Airport, in July.
+44.00|45.46|Stop the clock here.
+45.46|48.36|Everything that comes next stays hidden.
+49.10|51.20|There’s a rhythm in those readings.
+51.20|55.18|Compare the temperature at the same hour|on previous days.
+55.70|57.42|Adjust for today’s warmth,
+57.42|59.13|the recent trend,
+59.13|61.85|and wind across local|temperature gradients.
+62.40|64.64|That gives us a forecast.
+65.70|68.80|But what if the first reading|is slightly off?
+70.20|71.62|In the Lorenz system,
+71.62|74.14|two nearly identical starting points
+74.14|76.39|follow the same equations.
+77.30|78.86|Watch the paths split.
+78.86|81.90|That’s sensitivity in a chaotic system.
+84.50|87.96|At Kennedy, we try seventeen runs,
+87.96|91.20|with tiny changes|to the starting conditions.
+91.50|92.82|The range shrinks
+92.82|96.90|to zero point zero four|degrees Celsius in a day.
+98.10|100.82|That’s no guarantee of accuracy.
+102.60|104.58|Now uncover the readings.
+104.58|106.85|Follow the orange dots.
+107.70|109.93|Off by half a degree at first.
+109.93|113.45|Three degrees too warm by hour eleven.
+114.00|118.08|All twenty-four readings fell outside|our narrow band.
+118.50|121.62|Even so, our average absolute error
+121.62|123.46|was one point three degrees.
+123.46|126.92|Assuming no change gave four point three.
+128.60|132.98|One day at one airport can’t tell us|how well this works everywhere.
+134.60|137.70|Artificial intelligence helped|write the Rust code.
+137.70|140.96|WebAssembly runs it in your browser.
+142.00|144.22|Pick a place. Make a prediction.
+144.22|147.08|See where reality disagrees.

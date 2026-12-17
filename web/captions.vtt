@@ -1,0 +1,155 @@
+WEBVTT
+
+00:00:01.500 --> 00:00:04.110
+What if you could predict
+tomorrow’s weather,
+
+00:00:04.110 --> 00:00:06.280
+using nothing but your phone?
+
+00:00:07.100 --> 00:00:08.760
+Make your best guess.
+
+00:00:08.760 --> 00:00:11.730
+Then put it beside
+a thermometer reading,
+
+00:00:11.730 --> 00:00:13.450
+and measure the gap.
+
+00:00:14.400 --> 00:00:16.580
+Think of the air above the Atlantic.
+
+00:00:16.580 --> 00:00:19.450
+It’s already on its way somewhere else.
+
+00:00:20.700 --> 00:00:22.580
+Divide the sky into a grid.
+
+00:00:22.580 --> 00:00:26.200
+In each cell, equations describe
+how air moves,
+
+00:00:26.200 --> 00:00:28.090
+warms and cools.
+
+00:00:28.700 --> 00:00:32.000
+Supercomputers do this
+for the whole planet.
+
+00:00:33.000 --> 00:00:34.770
+Let’s try something smaller.
+
+00:00:34.770 --> 00:00:38.080
+One airport, on the edge
+of New York City.
+
+00:00:38.700 --> 00:00:41.020
+These are real temperature readings
+
+00:00:41.020 --> 00:00:43.100
+from Kennedy Airport, in July.
+
+00:00:44.000 --> 00:00:45.460
+Stop the clock here.
+
+00:00:45.460 --> 00:00:48.360
+Everything that comes next stays hidden.
+
+00:00:49.100 --> 00:00:51.200
+There’s a rhythm in those readings.
+
+00:00:51.200 --> 00:00:55.180
+Compare the temperature at the same hour
+on previous days.
+
+00:00:55.700 --> 00:00:57.420
+Adjust for today’s warmth,
+
+00:00:57.420 --> 00:00:59.130
+the recent trend,
+
+00:00:59.130 --> 00:01:01.850
+and wind across local
+temperature gradients.
+
+00:01:02.400 --> 00:01:04.640
+That gives us a forecast.
+
+00:01:05.700 --> 00:01:08.800
+But what if the first reading
+is slightly off?
+
+00:01:10.200 --> 00:01:11.620
+In the Lorenz system,
+
+00:01:11.620 --> 00:01:14.140
+two nearly identical starting points
+
+00:01:14.140 --> 00:01:16.390
+follow the same equations.
+
+00:01:17.300 --> 00:01:18.860
+Watch the paths split.
+
+00:01:18.860 --> 00:01:21.900
+That’s sensitivity in a chaotic system.
+
+00:01:24.500 --> 00:01:27.960
+At Kennedy, we try seventeen runs,
+
+00:01:27.960 --> 00:01:31.200
+with tiny changes
+to the starting conditions.
+
+00:01:31.500 --> 00:01:32.820
+The range shrinks
+
+00:01:32.820 --> 00:01:36.900
+to zero point zero four
+degrees Celsius in a day.
+
+00:01:38.100 --> 00:01:40.820
+That’s no guarantee of accuracy.
+
+00:01:42.600 --> 00:01:44.580
+Now uncover the readings.
+
+00:01:44.580 --> 00:01:46.850
+Follow the orange dots.
+
+00:01:47.700 --> 00:01:49.930
+Off by half a degree at first.
+
+00:01:49.930 --> 00:01:53.450
+Three degrees too warm by hour eleven.
+
+00:01:54.000 --> 00:01:58.080
+All twenty-four readings fell outside
+our narrow band.
+
+00:01:58.500 --> 00:02:01.620
+Even so, our average absolute error
+
+00:02:01.620 --> 00:02:03.460
+was one point three degrees.
+
+00:02:03.460 --> 00:02:06.920
+Assuming no change gave four point three.
+
+00:02:08.600 --> 00:02:12.980
+One day at one airport can’t tell us
+how well this works everywhere.
+
+00:02:14.600 --> 00:02:17.700
+Artificial intelligence helped
+write the Rust code.
+
+00:02:17.700 --> 00:02:20.960
+WebAssembly runs it in your browser.
+
+00:02:22.000 --> 00:02:24.220
+Pick a place. Make a prediction.
+
+00:02:24.220 --> 00:02:27.080
+See where reality disagrees.

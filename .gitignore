@@ -1,0 +1,8 @@
+/target/
+/film/target/
+/film/work/
+/web/pkg/
+/dist/
+*.tmp
+.DS_Store
+/web/data/*.csv.tmp

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ATMOSFERA-RS · A Weather Laboratory in Your Browser</title>
+<meta name="description" content="Run a local weather forecast in Rust and WebAssembly. Change its starting conditions and check it against real airport reports.">
+<meta name="theme-color" content="#030912"><meta property="og:image" content="poster.jpg">
+<link rel="icon" href="mark.svg"><link rel="preload" href="earth.webp" as="image">
+<link rel="stylesheet" href="style.css">
+<script type="module">import init from './pkg/atmosfera.js';await init();</script>
+</head>
+<body>
+<a href="#lab" class="skip">Skip to experiment</a>
+<header><nav class="wrap"><a href="./" class="brand"><img width="36" height="36" src="mark.svg" alt="">ATMOSFERA<span>-RS</span></a><div class="links"><a href="#lab">Laboratory</a><a href="#results">Results</a><a href="method.html">Methodology</a><a href="#film">Film</a></div><a class="source" href="https://github.com/yonidavidson/atmosfera-rs"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.25.8-.57v-2.12c-3.34.73-4.04-1.42-4.04-1.42-.55-1.4-1.33-1.77-1.33-1.77-1.09-.74.08-.73.08-.73 1.21.09 1.84 1.25 1.84 1.25 1.07 1.84 2.81 1.31 3.5 1 .1-.78.41-1.31.76-1.61-2.67-.31-5.47-1.34-5.47-5.94 0-1.31.47-2.39 1.24-3.23-.12-.3-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.66.24 2.88.12 3.18a4.63 4.63 0 0 1 1.24 3.23c0 4.61-2.81 5.62-5.49 5.92.43.38.82 1.11.82 2.24v3.17c0 .32.2.68.82.56A12 12 0 0 0 12 .5"/></svg>GitHub</a></nav></header>
+<main>
+<section class="hero wrap" id="home">
+<div class="intro">
+<div class="eyeline">A weather laboratory in your browser</div>
+<h1>Predict the<br>weather.<br><em>Watch reality disagree.</em></h1>
+<p>Start with a real weather report. Run a forecast on your device, then see how close it gets.</p>
+<div class="actions"><a class="primary" href="#lab"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 3h8m-6 0v7L4 20q0 1 2 1h12q2 0 2-1l-6-10V3M7 15h10"/></svg>Open the lab</a><a class="film-link" href="#film"><i>▶</i> Watch film</a></div>
+</div>
+<div class="world">
+<div class="orb"><canvas id="planet" aria-label="Illustrative Earth. Drag to rotate, pinch to zoom or tap to select a location. City search is available below."></canvas></div>
+<div class="orbitbar"><span>Drag to rotate · Tap to locate<br><small>Illustrative winds &amp; clouds</small></span><div><button id="zout" aria-label="Zoom out">−</button><button id="zin" aria-label="Zoom in">+</button><button id="motion">Pause</button></div></div>
+</div></section>
+<section id="lab" class="wrap block">
+<div class="sectionhead"><div><div class="eyeline">Forecast laboratory</div><h2 id="place">New York</h2></div><div class="switch" id="mode"><button id="replay" aria-pressed="true">Replay</button><button id="live" aria-pressed="false">Live forecast</button></div></div>
+<div class="loc">
+<label class="replays">Station replay<select id="preset" aria-label="Station replay"></select></label>
+<form id="search"><label>Search worldwide<input id="town" type="search" placeholder="City or latitude, longitude" required maxlength="110" autocomplete="off"></label><button class="outline" type="submit">Find</button></form>
+<label class="replays">Start date (UTC)<input id="date" type="date" min="2024-07-05" max="2024-07-11" value="2024-07-08"></label>
+<label class="liveonly" hidden>Data source<select id="provider"><option>Nearby station</option><option>Model grid</option></select></label>
+</div>
+<div id="places"></div>
+<p role="status" id="status">Loading the WebAssembly laboratory…</p>
+<noscript>The laboratory needs WebAssembly and its generated loader. The film and methodology below work without it.</noscript>
+<div id="surface" hidden>
+<div class="ribbon"><div id="current"></div><div id="conditions"></div></div>
+<details><summary>Source, location and quality</summary><p id="provenance"></p><div id="sourcefiles"></div></details>
+<div class="labrow"><div><span class="label">Forecast horizon</span><div id="horizons" class="switch"></div></div><button id="run" class="primary">Run simulation</button></div>
+<div class="plotbox">
+<div class="sectionhead smallhead"><h3 id="charttitle">Temperature</h3><select id="view" aria-label="Chart view"><option>Temperature</option><option>Forecast error</option><option>Butterfly effect</option><option>Humidity</option><option>Pressure</option><option>Wind speed</option><option>Rain probability</option></select></div>
+<div class="key" id="key"></div><div id="graph" role="img" aria-label="Interactive trajectory chart"></div>
+<div id="readout"></div>
+<div class="scrub"><button id="play">Play</button><input type="range" min="0" max="24" value="24" id="time" aria-label="Inspect forecast hour"><output id="step">+24 h</output></div>
+</div>
+<div class="tools"><button id="save">Save run</button><button id="load">Saved runs</button><button id="csv">Export CSV</button><button id="json">Export JSON</button><button id="check" hidden>Check reports</button></div>
+<div id="saves"></div><p role="status" id="message"></p>
+<div class="split">
+<div><div class="eyeline">Initial conditions</div><h3>The butterfly effect</h3><p>Change the limits of four small measurement errors. Each of the 16 combinations gets its own trajectory alongside the control.</p>
+<div id="params"></div><div class="tools"><button id="apply" class="primary">Compare 17 paths</button><button id="reset">Reset</button></div>
+<p id="buttertext"></p><p class="fine">The band can shrink. These paths test sensitivity to the selected inputs. They leave out fronts, model errors and many other sources of uncertainty.</p></div>
+<div><div class="eyeline">Verification</div><h3>How close was it?</h3><div id="numbers"></div><div id="baselines"></div><p class="fine">Scores use matched reports through the selected hour. Positive skill beats the reference. A dash means insufficient data or an undefined score.</p></div>
+</div>
+<div id="chaos"><div><div class="eyeline">An idealized system</div><h3>When tiny errors grow</h3><p>Two solutions of the Lorenz equations start just 0.0001 apart. Scrub through time to see their paths separate. This is a mathematical model of convection, with no connection to your local weather reports.</p><p id="separation"></p></div><div><div id="orbits" role="img" aria-label="Two Lorenz trajectories in the x and z plane"></div><div class="scrub"><button id="evolve">Play paths</button><input id="moment" aria-label="Dimensionless Lorenz time" type="range" min="0" max="400" value="260"><output id="clock"></output></div></div></div><details id="regional"><summary>Explore the surrounding atmosphere</summary>
+<p>Sample a 5 × 5 grid of Open-Meteo model estimates around the site. This spatial view is separate from your forecast. Wind arrows point downwind.</p>
+<p>Move the time slider on the temperature map to simulate three hours of wind transport and mixing. Edge temperatures stay fixed. This teaching model has no sunlight or local heating.</p><div class="tools"><button id="fieldT">Temperature map</button><button id="fieldP">Pressure map</button></div><div id="fieldtools" hidden><label for="advance">Transport under frozen winds · simulated temperature</label><div class="scrub"><button id="movefield">Animate</button><input id="advance" type="range" min="0" max="180" step="5" value="0"><output id="minutes">0 min</output></div></div><div id="field"></div></details>
+</div>
+</section>
+<section id="results" class="wrap block"><div class="eyeline">Global validation</div><h2>Where did we miss?</h2>
+<p>Compare errors over the first hours of a forecast. Each row uses the same hours for the model and its reference.</p>
+<div class="tools"><label>Experiment<select id="which"><option>July 2024 replay</option><option>Scheduled forecasts</option></select></label><label>Through<select id="lead"></select></label><label>Reference<select id="compare"><option>Persistence</option><option>Daily repeat</option><option>2019–23 mean</option><option>GFS via Open-Meteo</option></select></label></div>
+<div id="board"></div><div class="tools"><a href="data/replay.json" download>Replay scores</a><a href="data/normal.json" download>Climatology</a><a href="data/index.json" download>Ledger index</a><a href="data/live.json" download>Scheduled scores</a></div>
+</section>
+<section id="film" class="wrap block"><div class="eyeline">The short film</div><h2>A forecast in your pocket</h2>
+<video id="movie" controls playsinline preload="none" poster="poster.jpg"><source src="film.mp4" type="video/mp4"><track kind="subtitles" src="captions.vtt" label="English" srclang="en"><track kind="chapters" src="chapters.vtt" srclang="en"></video>
+<div id="chapters" class="tools"></div><div class="tools"><a download href="film.mp4">Download MP4</a><a download href="captions.vtt">English subtitles</a></div></section>
+<section id="about" class="wrap block"><div class="eyeline">Inside the science</div><h2>What can one airport tell us?</h2>
+<div class="split"><div><h3>Tomorrow starts upstream.</h3><p>Imagine watching a thermometer as a sea breeze approaches. It can tell you the air is warm. It can’t tell you whether cooler air is ten minutes away. A second station can help, but the wind above both stations matters too.</p><p>Forecast centers combine surface reports, satellite readings, radar and balloon soundings with an earlier forecast. Supercomputers move heat, air and water through millions of cells, then repeat the work with different starting conditions.</p></div>
+<div><h3>One forecast, many decisions.</h3><p>A pilot needs to know whether fog will lift. A grower may need a few frost-free hours. A grid operator watches clouds and wind to balance solar and turbine output. Ships can divert around heavy seas, while emergency teams need time to prepare for floods.</p><p>For climate research, decades of consistent records help separate a changing distribution from an unusual day. This experiment tests short-term skill. It cannot answer climate questions or guide safety decisions.</p></div></div>
+<a class="primary" href="method.html">Read the methodology</a>
+<details><summary>Measure performance on this device</summary><p>Time the same local forecast loop at several ensemble sizes. Results depend on device load and power settings.</p><button id="bench">Benchmark WebAssembly</button><div id="timings"></div></details>
+</section></main>
+<footer class="wrap"><span>ATMOSFERA-RS · Rust + WebAssembly</span><a href="https://mesonet.agron.iastate.edu/">Iowa Environmental Mesonet</a><a href="https://open-meteo.com/">Weather data by Open-Meteo</a><a href="method.html#credits">Credits &amp; licenses</a></footer></body></html>

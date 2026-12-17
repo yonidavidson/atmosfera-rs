@@ -1,0 +1,24 @@
+1.5|What if you could predict tomorrow’s weather, using nothing but your phone?
+7.1|Make your best guess. Then put it beside a thermometer reading, and measure the gap.
+14.4|Think of the air above the Atlantic. It’s already on its way somewhere else.
+20.7|Divide the sky into a grid. In each cell, equations describe how air moves, warms and cools.
+28.7|Supercomputers do this for the whole planet.
+33.0|Let’s try something smaller. One airport, on the edge of New York City.
+38.7|These are real temperature readings from Kennedy Airport, in July.
+44.0|Stop the clock here. Everything that comes next stays hidden.
+49.1|There’s a rhythm in those readings. Compare the temperature at the same hour on previous days.
+55.7|Adjust for today’s warmth, the recent trend, and wind across local temperature gradients.
+62.4|That gives us a forecast.
+65.7|But what if the first reading is slightly off?
+70.2|In the Lorenz system, two nearly identical starting points follow the same equations.
+77.3|Watch the paths split. That’s sensitivity in a chaotic system.
+84.5|At Kennedy, we try seventeen runs, with tiny changes to the starting conditions.
+91.5|The range shrinks to zero point zero four degrees Celsius in a day.
+98.1|That’s no guarantee of accuracy.
+102.6|Now uncover the readings. Follow the orange dots.
+107.7|Off by half a degree at first. Three degrees too warm by hour eleven.
+114.0|All twenty-four readings fell outside our narrow band.
+118.5|Even so, our average absolute error was one point three degrees. Assuming no change gave four point three.
+128.6|One day at one airport can’t tell us how well this works everywhere.
+134.6|Artificial intelligence helped write the Rust code. WebAssembly runs it in your browser.|Artificial intelligence helped write the Rust code. Web Assembly runs it in your browser.
+142.0|Pick a place. Make a prediction. See where reality disagrees.

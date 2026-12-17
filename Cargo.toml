@@ -1,0 +1,29 @@
+[package]
+name = "atmosfera-rs"
+version = "0.1.0"
+license = "BSD-3-Clause"
+edition = "2021"
+description = "Small, auditable surface weather forecasting experiments for native Rust and WebAssembly"
+repository = "https://github.com/yonidavidson/atmosfera-rs"
+include = ["src/**","Cargo.*","LICENSE","README.md","web/data/normal.json"]
+
+[lib]
+name = "atmosfera"
+crate-type = ["cdylib","rlib"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+time = { version = "=0.3.44", features = ["parsing","formatting","macros"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.105"
+wasm-bindgen-futures = "=0.4.55"
+js-sys = "=0.3.82"
+web-sys = {version="=0.3.82",features=[
+"Window","Document","Element","HtmlElement","HtmlCanvasElement","HtmlImageElement","CanvasRenderingContext2d","ImageData","EventTarget","Event","PointerEvent","MouseEvent","DomRect","MediaQueryList","Navigator","Performance","CssStyleDeclaration","CanvasGradient","WheelEvent","HtmlInputElement","HtmlSelectElement","HtmlButtonElement","HtmlMediaElement","HtmlVideoElement","HtmlAnchorElement","Node","Response","Storage","Location","Url","Blob","BlobPropertyBag","RequestInit","AbortController","AbortSignal","DomTokenList","KeyboardEvent","console","HtmlCollection","NodeList","HtmlDetailsElement"]}
+[profile.release]
+lto = true
+opt-level = 3
+codegen-units = 1
+panic = "abort"
