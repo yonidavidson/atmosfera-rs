@@ -1,0 +1,29 @@
+name: Import verified project distribution
+on:
+  push:
+    branches: [main]
+    paths: [sources.zip, film.mp4]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unpack:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Verify both archives before expansion
+        if: hashFiles('sources.zip') != '' && hashFiles('film.mp4') != ''
+        run: |
+          set -euo pipefail
+          echo '13da0aff02b33f7c1a2b27b3d84b02ee511c651544c4b73a09256f861191ea75  sources.zip' | sha256sum -c -
+          echo '1abad8561010be28e5311d5627094f3e996aaa94c6c9b6ce9b03b578670aa828  film.mp4' | sha256sum -c -
+          unzip -oq sources.zip
+          mv film.mp4 web/film.mp4
+          rm sources.zip
+          chmod +x film/*.sh scripts/*.sh
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m 'Publish ATMOSFERA-RS engine, station archive, interactive lab, tests and narrated film'
+          git push origin HEAD:main
