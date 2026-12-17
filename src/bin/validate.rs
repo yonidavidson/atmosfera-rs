@@ -20,7 +20,11 @@ fn fetch(url: &str) -> Result<String, Error> {
             "--max-time",
             "45",
             "--retry",
-            "1",
+            "2",
+            "--retry-delay",
+            "12",
+            "--retry-max-time",
+            "90",
             "--user-agent",
             "atmosfera-rs/0.1 (github.com/yonidavidson/atmosfera-rs)",
             url,
@@ -54,17 +58,36 @@ struct Issue {
     professional_url: String,
     professional: Vec<Obs>,
 }
-fn issue(site: &Site, norm: &Normals, slot: i64) -> Result<(), Error> {
+// IEM accepts repeated station parameters. Fetch once per phase so the public
+// archive sees two requests per issue cycle, even if station coverage is sparse.
+struct Reports {
+    cut: i64,
+    source: String,
+    csv: String,
+}
+impl Reports {
+    fn download(days: i64) -> Result<Self, Error> {
+        let cut = now();
+        let ids = NETWORK.map(|s| s.0).join("&station=");
+        let source = iem(&ids, cut - days * 86400, cut);
+        let csv = fetch(&source)?;
+        Ok(Self { cut, source, csv })
+    }
+    fn station(&self, id: &str) -> Vec<Obs> {
+        metar(id, &self.csv)
+            .into_iter()
+            .filter(|o| o.at <= self.cut)
+            .collect()
+    }
+}
+fn issue(site: &Site, norm: &Normals, reports: &Reports) -> Result<(), Error> {
+    let cut = reports.cut;
+    let slot = cut / 21600 * 21600;
     let file = format!("{ROOT}/issued/{slot}-{}.json", site.0);
     if Path::new(&file).exists() {
         return Ok(());
     }
-    let cut = now();
-    let source = iem(&site.0, cut - 8 * 86400, cut);
-    let history: Vec<_> = metar(&site.0, &fetch(&source)?)
-        .into_iter()
-        .filter(|o| o.at <= cut)
-        .collect();
+    let history = reports.station(&site.0);
     let run = forecast(&history, &[], cut, 72, Params::default(), norm, &site.0)?;
     let professional_url = grid_url(site.1, site.2, 0, true);
     let professional = fetch(&professional_url)
@@ -83,7 +106,7 @@ fn issue(site: &Site, norm: &Normals, slot: i64) -> Result<(), Error> {
             revision: std::env::var("GITHUB_SHA").unwrap_or_else(|_| "local".into()),
             issued,
             cut,
-            source,
+            source: reports.source.clone(),
             history,
             run,
             professional_url,
@@ -134,15 +157,11 @@ fn verify() -> Result<(), Error> {
             observed.entry((id.into(), o.at)).or_insert(o);
         }
     }
+    let reports = Reports::download(5)?;
+    let cut = reports.cut;
     let mut ok = 0;
     for (id, _, _, _) in NETWORK {
-        let cut = now();
-        let source = iem(id, cut - 5 * 86400, cut);
-        let Ok(raw) = fetch(&source) else {
-            eprintln!("{id} offline");
-            continue;
-        };
-        let readings = metar(id, &raw);
+        let readings = reports.station(id);
         if readings.is_empty() {
             eprintln!("{id} returned no readings");
             continue;
@@ -150,7 +169,7 @@ fn verify() -> Result<(), Error> {
         ok += 1;
         let observations: Vec<_> = readings
             .into_iter()
-            .filter(|o| o.at <= cut && !observed.contains_key(&(id.to_string(), o.at)))
+            .filter(|o| !observed.contains_key(&(id.to_string(), o.at)))
             .collect();
         if observations.is_empty() {
             continue;
@@ -163,7 +182,7 @@ fn verify() -> Result<(), Error> {
             &file,
             &Receipt {
                 received: now(),
-                source,
+                source: reports.source.clone(),
                 observations,
             },
         )?;
@@ -224,11 +243,11 @@ fn main() -> Result<(), Error> {
         Some("issue") => {
             let norm = serde_json::from_slice(&fs::read("web/data/normal.json")?)?;
             let sites = stations(&fs::read_to_string("web/data/stations.json")?);
-            let slot = now() / 21600 * 21600;
+            let reports = Reports::download(8)?;
             let mut ok = 0;
             for (id, _, _, _) in NETWORK {
                 let site = sites.iter().find(|s| s.0 == id).unwrap();
-                match issue(site, &norm, slot) {
+                match issue(site, &norm, &reports) {
                     Ok(()) => ok += 1,
                     Err(e) => eprintln!("{id} skipped: {e}"),
                 }
@@ -242,4 +261,20 @@ fn main() -> Result<(), Error> {
         Some("seal") => seal(),
         _ => Err("Usage: validate issue | seal | verify".into()),
     }
+}
+
+#[test]
+fn batch_respects_the_station_and_the_cutoff() {
+    let reports = Reports {
+        cut: parse_time("2024-07-08 13:00").unwrap(),
+        source: String::new(),
+        csv: "station,valid,tmpf,dwpf,relh,drct,sknt,p01i,alti,mslp,feel\n\
+              JFK,2024-07-08 12:51,86,M,M,M,M,M,M,M,M\n\
+              WSSS,2024-07-08 13:00,77,M,M,M,M,M,M,M,M\n\
+              WSSS,2024-07-08 14:00,95,M,M,M,M,M,M,M,M\n"
+            .into(),
+    };
+    assert_eq!(reports.station("WSSS").len(), 1);
+    assert_eq!(reports.station("WSSS")[0].t, 25.0);
+    assert!(reports.station("LLHA").is_empty());
 }
