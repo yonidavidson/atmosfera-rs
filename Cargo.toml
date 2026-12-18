@@ -21,7 +21,7 @@ wasm-bindgen = "=0.2.105"
 wasm-bindgen-futures = "=0.4.55"
 js-sys = "=0.3.82"
 web-sys = {version="=0.3.82",features=[
-"Window","Document","Element","HtmlElement","HtmlCanvasElement","HtmlImageElement","CanvasRenderingContext2d","ImageData","EventTarget","Event","PointerEvent","MouseEvent","DomRect","MediaQueryList","Navigator","Performance","CssStyleDeclaration","CanvasGradient","WheelEvent","HtmlInputElement","HtmlSelectElement","HtmlButtonElement","HtmlMediaElement","HtmlVideoElement","HtmlAnchorElement","Node","Response","Storage","Location","Url","Blob","BlobPropertyBag","RequestInit","AbortController","AbortSignal","DomTokenList","KeyboardEvent","console","HtmlCollection","NodeList","HtmlDetailsElement"]}
+"Window","Document","Element","HtmlElement","HtmlCanvasElement","HtmlImageElement","CanvasRenderingContext2d","ImageData","EventTarget","Event","PointerEvent","MouseEvent","DomRect","MediaQueryList","Navigator","Geolocation","Position","Coordinates","PositionOptions","Performance","CssStyleDeclaration","CanvasGradient","WheelEvent","HtmlInputElement","HtmlSelectElement","HtmlButtonElement","HtmlMediaElement","HtmlVideoElement","HtmlAnchorElement","Node","Response","Storage","Location","Url","Blob","BlobPropertyBag","RequestInit","AbortController","AbortSignal","DomTokenList","KeyboardEvent","console","HtmlCollection","NodeList","HtmlDetailsElement"]}
 [profile.release]
 lto = true
 opt-level = 3

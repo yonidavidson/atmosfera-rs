@@ -6,8 +6,8 @@
 <meta name="description" content="Run a local weather forecast in Rust and WebAssembly. Change its starting conditions and check it against real airport reports.">
 <meta name="theme-color" content="#030912"><meta property="og:image" content="poster.jpg">
 <link rel="icon" href="mark.svg"><link rel="preload" href="earth.webp" as="image">
-<link rel="stylesheet" href="style.css?v=2">
-<script type="module">import init from './pkg/atmosfera.js?v=2';await init({module_or_path:'./pkg/atmosfera_bg.wasm?v=2'});</script>
+<link rel="stylesheet" href="style.css?v=3"><link rel="stylesheet" href="guide.css?v=3">
+<script type="module">import init from './pkg/atmosfera.js?v=3';await init({module_or_path:'./pkg/atmosfera_bg.wasm?v=3'});</script>
 </head>
 <body id="app"><div id="home"></div>
 <div id="weather" aria-hidden="true" hidden><div id="drops"></div></div>
@@ -19,13 +19,16 @@
 <div class="eyeline">A weather laboratory in your browser</div>
 <h1>Predict the<br>weather.<br><em>Watch reality disagree.</em></h1>
 <div class="finder">
+<p class="invitation">Your browser predicts the weather. Compare it with real reports, hour by hour.</p>
 <form id="search" role="search"><label for="town" class="hiddenlabel">Find a city or enter coordinates</label>
 <input id="town" type="search" placeholder="City or coordinates" required maxlength="110" autocomplete="off" enterkeyhint="search" aria-controls="places">
 <button type="submit" class="primary">Find</button></form>
 <div id="places" aria-live="polite"></div>
-<p class="hint" id="hint">Choose a city for a live forecast, or tap the globe.</p>
+<button id="locate" type="button" aria-describedby="gpsNote"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3"/></svg><span id="locateText">Use my location</span></button>
+<span id="gpsNote" class="hiddenlabel">Requests your position once. Coordinates are rounded to two decimal places before use.</span>
+<p class="hint" id="hint" role="status">Choose a place to start. Replays show results immediately.</p>
 <div id="pin" hidden><span id="coordinates"></span><button id="confirmPin" class="primary">Use this point</button></div>
-<div class="quick"><span>Try a replay</span>
+<div class="quick"><span>Replay a past forecast</span>
 <div><button id="try-rain" class="example"><svg viewBox="0 0 24 24"><path d="M5 14a4 4 0 0 1 0-8 6 6 0 0 1 11.5 1A3.5 3.5 0 1 1 18 14M9 13l-2 5m7-5-3 8m7-4-1 3"/></svg>London</button>
 <button id="try-snow" class="example"><svg viewBox="0 0 24 24"><path d="M12 2v20M3.34 7l17.32 10M3.34 17 20.66 7M9 4l3 3 3-3M9 20l3-3 3 3M4 11l4-2-1-4M20 13l-4 2 1 4M4 13l4 2-1 4M20 11l-4-2 1-4"/></svg>Reykjavík</button>
 <button id="try-heat" class="example"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>Dubai</button></div></div>
@@ -45,6 +48,9 @@
 <div class="sectionhead location"><div><h2 id="place" tabindex="-1"></h2><span id="region"></span></div>
 <div id="provider" class="switch" role="group" aria-label="Data source" hidden><button id="station">Nearby station</button><button id="grid">Local model grid</button></div></div>
 <p role="status" id="status"></p>
+<ol id="progress" aria-label="Experiment progress" hidden>
+<li id="collect">Weather</li><li id="predict">Forecast</li><li id="verify">Score</li>
+</ol>
 <div class="tools" id="recovery" hidden><button id="retry">Try again</button></div>
 <noscript>The laboratory needs WebAssembly and its generated loader. The film and methodology below work without it.</noscript>
 <div id="surface" hidden>
@@ -52,17 +58,20 @@
 <div class="weatherNow"><div><div class="metricName" id="when"></div><div id="current"></div><div id="phenomenon"></div></div><div id="snapshot"></div></div>
 <div id="outlook"></div></section>
 <div class="labrow"><span class="label">Forecast length</span><div id="horizons" class="switch" role="group" aria-label="Forecast length"></div></div>
-<div class="takeaway"><div id="verdict"></div><div id="tracktools"><button id="save" class="primary">Save run</button><button id="check" hidden>Check now</button><button id="fresh" hidden>New forecast</button></div></div>
+<div class="takeaway"><div id="verdict" role="status"></div><div id="tracktools"><button id="save" class="primary">Save run</button><button id="check" hidden>Check reports</button><button id="fresh" hidden>New forecast</button></div></div>
 <p role="status" id="message"></p>
-<details id="inputs"><summary>Weather details &amp; data source</summary><div id="conditions"></div><p id="provenance"></p><div id="sourcefiles"></div></details>
+<div class="modelNote"><h3 id="howTitle">How the forecast works</h3><p id="methodSummary"></p><details id="why"><summary>See the algorithm &amp; calculation</summary><div id="math"></div><a href="method.html">Equations &amp; assumptions</a></details></div>
+<div class="jump"><a href="#plot">Explore each hour ↓</a><a href="#results">How accurate is it?</a></div>
 <div class="plotbox" id="plot">
 <div class="sectionhead smallhead"><h3 id="charttitle">Forecast track</h3><select id="view" aria-label="Chart view"><option>Temperature</option><option>Forecast error</option><option>Butterfly effect</option><option>Humidity</option><option>Pressure</option><option>Wind speed</option><option>Rain probability</option></select></div>
+<p id="guide"></p>
 <div class="key" id="key"></div><div id="graph" role="img" aria-label="Interactive trajectory chart"></div>
-<div id="readout"></div>
-<div class="scrub"><button id="play">Play</button><input type="range" min="0" max="24" value="24" id="time" aria-label="Inspect forecast hour"><output id="step">+24 h</output></div>
+<div id="readout"></div><p id="hourStory"></p>
+<div class="scrub"><button id="play">Play hours</button><input type="range" min="0" max="24" value="24" id="time" aria-label="Inspect forecast hour"><output id="step">+24 h</output></div>
 </div>
+<details id="inputs"><summary>Weather details &amp; data source</summary><div id="conditions"></div><p id="provenance"></p><div id="sourcefiles"></div></details>
 <div class="tools exports"><button id="csv">Export CSV</button><button id="json">Export JSON</button></div>
-<details class="deep" id="analysis"><summary>Accuracy &amp; comparisons</summary><div id="numbers"></div><div id="baselines"></div><p class="fine">Scores use matched reports through the selected chart hour. Positive skill beats the reference. A dash means insufficient data or an undefined score.</p></details>
+<details class="deep" id="analysis"><summary>Detailed accuracy scores</summary><div id="numbers"></div><div id="baselines"></div><p class="fine">Scores use matched hours up to the chart cursor. MAE is the average size of a miss. RMSE gives bigger misses more weight. Positive bias means too warm. Positive skill means lower error than the reference. A dash means there is no score.</p></details>
 <details class="deep" id="sensitivity"><summary>Butterfly effect · 17 paths</summary>
 <p>Change the starting conditions, then compare all 16 combinations with the control.</p>
 <div id="params"></div><div class="tools"><button id="apply" class="primary">Compare 17 paths</button><button id="reset">Reset</button></div>
@@ -72,9 +81,12 @@
 <p>Move the time slider on the temperature map to simulate three hours of wind transport and mixing. Edge temperatures stay fixed. This teaching model has no sunlight or local heating.</p><div class="tools"><button id="fieldT">Temperature map</button><button id="fieldP">Pressure map</button></div><div id="fieldtools" hidden><label for="advance">Transport under frozen winds · simulated temperature</label><div class="scrub"><button id="movefield">Animate</button><input id="advance" type="range" min="0" max="180" step="5" value="0"><output id="minutes">0 min</output></div></div><div id="field"></div></details>
 </div>
 </section>
-<section id="results" class="wrap block"><details id="network"><summary>Compare 10 weather stations</summary>
+<section id="results" class="wrap block"><div class="eyeline">Public station tests</div><h2>How accurate is the lab?</h2>
+<p>We publish the forecasts before the weather happens. These results come from a separate set of airport trials.</p>
+<div id="evidence" role="status">Loading paired results…</div>
+<details id="network"><summary>Compare 10 weather stations</summary>
 <p>The station network runs separately from your forecast. Choose a reference to compare errors over the same hours.</p>
-<div class="tools network-controls"><label>Experiment<select id="which"><option>July 2024 replay</option><option>Scheduled forecasts</option></select></label><label>Through<select id="lead"></select></label><label>Reference<select id="compare"><option>Persistence</option><option>Daily repeat</option><option>2019–23 mean</option><option>GFS via Open-Meteo</option></select></label></div>
+<div class="tools network-controls"><label>Experiment<select id="which"><option>July 2024 replay</option><option>Scheduled forecasts</option></select></label><label>Through<select id="lead"></select></label><label>Reference<select id="compare"><option>No change</option><option>Previous day</option><option>2019–23 mean</option><option>GFS via Open-Meteo</option></select></label></div>
 <div id="board"></div><div class="tools"><a href="data/replay.json" download>Replay scores</a><a href="data/normal.json" download>Climatology</a><a href="data/index.json" download>Ledger index</a><a href="data/live.json" download>Scheduled scores</a></div></details>
 </section>
 <section id="film" class="wrap block"><div class="eyeline">The short film</div><h2>A forecast in your pocket</h2>

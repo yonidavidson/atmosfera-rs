@@ -17,6 +17,13 @@ pub const NETWORK: [(&str, &str, f64, f64); 10] = [
     ("TJSJ", "San Juan", 18.4655, -66.1057),
 ];
 pub const DEMO: i64 = 1720443600; // 8 July 2024 at 13:00 UTC, just after the 12 UTC reports
+/// Keep raw device precision out of requests, saved runs and exports.
+pub fn device_point(lat: f64, lon: f64) -> Option<(f64, f64)> {
+    if !(-90.0..=90.).contains(&lat) || !(-180.0..=180.).contains(&lon) {
+        return None;
+    }
+    Some(((100. * lat).round() / 100., (100. * lon).round() / 100.))
+}
 pub fn km(a: f64, b: f64, c: f64, d: f64) -> f64 {
     let r = f64::to_radians;
     let h = (r(c - a) / 2.).sin().powi(2) + r(a).cos() * r(c).cos() * (r(d - b) / 2.).sin().powi(2);

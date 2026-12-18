@@ -6,6 +6,7 @@ use wasm_bindgen::{prelude::*, JsCast};
 use wasm_bindgen_futures::{spawn_local, JsFuture};
 use web_sys::{window, Element, Event, HtmlInputElement, HtmlSelectElement, Response};
 mod atmosphere;
+mod guide;
 mod io;
 mod location;
 use location::*;
@@ -32,6 +33,7 @@ struct App {
     search: u32,
     results: Vec<(String, f64, f64)>,
     scores: [Vec<Row>; 2],
+    scores_ready: [bool; 2],
     ready: bool,
     nearby: Vec<Obs>,
     last_check: i64,
@@ -175,7 +177,7 @@ fn controls() {
 }
 fn stop() {
     app(|a| a.playing = false);
-    set("play", "Play")
+    set("play", "Play hours")
 }
 fn inspect(h: usize) {
     stop();
@@ -230,6 +232,12 @@ fn rerun(start: bool) {
     details();
     draw();
     if start {
+        if app(|a| a.mode) {
+            set(
+                "message",
+                "New settings created a new forecast. Save it to track this version.",
+            )
+        }
         play();
         el("plot").scroll_into_view()
     }
@@ -264,6 +272,8 @@ pub fn start() {
             .collect::<String>(),
     );
     select("lead").set_selected_index(3);
+    select("which").set_selected_index(1);
+    select("compare").set_selected_index(3);
     sliders(Params::default());
     on(&el("params"), "input", |_| show_values());
     on(&el("horizons"), "click", |e| {
@@ -312,6 +322,7 @@ pub fn start() {
     click("check", refresh);
     click("save", save);
     click("load", || {
+        location::clear_query();
         hide("archive", true);
         let _ = el("more").set_attribute("aria-expanded", "false");
         if el("saves").child_element_count() > 0 {
@@ -425,7 +436,13 @@ pub fn start() {
                 .ok()
                 .and_then(|s| serde_json::from_str(&s).ok())
                 .unwrap_or_default();
-            app(|a| a.scores[i] = rows);
+            app(|a| {
+                a.scores[i] = rows;
+                a.scores_ready[i] = true;
+            });
+            if i == 1 {
+                guide::record()
+            }
             board()
         }
     })

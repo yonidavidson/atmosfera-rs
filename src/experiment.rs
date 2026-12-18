@@ -20,9 +20,23 @@ pub struct Experiment {
     pub run: Run,
 }
 impl Experiment {
+    /// A live target is scoreable only if its entire matching window is in the future at issuance.
+    pub fn eligible(&self, point: &Point) -> bool {
+        self.replay || point.at - 1800 > self.issued
+    }
+
+    pub fn targets(&self, through: usize) -> impl Iterator<Item = &Point> {
+        self.run
+            .points
+            .iter()
+            .skip(1)
+            .take(through)
+            .filter(|p| self.eligible(p))
+    }
+
     pub fn extend(&mut self, data: &[Obs], through: i64) {
         for f in self.run.points.iter().skip(1) {
-            if !self.replay && f.at - 1800 <= self.issued {
+            if !self.eligible(f) {
                 continue;
             }
             if nearest(&self.observed, f.at).is_none() {

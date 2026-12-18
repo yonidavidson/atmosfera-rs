@@ -24,7 +24,91 @@ fn menu(open: bool) {
     let _ = el("links").class_list().toggle_with_force("expanded", open);
     set("menu", if open { "Close" } else { "Menu" });
 }
-fn clear_query() {
+const DEFAULT_HINT: &str = "Choose a place to start. Replays show results immediately.";
+
+fn locating(busy: bool) {
+    let button = el("locate");
+    let _ = button.toggle_attribute_with_force("disabled", busy);
+    set(
+        "locateText",
+        if busy {
+            "Finding your location…"
+        } else {
+            "Use my location"
+        },
+    );
+}
+
+// Request once on a user gesture. A subsequent search, globe tap or replay
+// invalidates the ticket even if the browser permission dialog is still open.
+fn locate_once() {
+    clear_query();
+    let Ok(geo) = win().navigator().geolocation() else {
+        set(
+            "hint",
+            "Location is unavailable here. Search for a city or tap the globe.",
+        );
+        return;
+    };
+    if !win().is_secure_context() || geo.is_null() || geo.is_undefined() {
+        set(
+            "hint",
+            "Location requires a secure browser. Search for a city or tap the globe.",
+        );
+        return;
+    }
+    let ticket = app(|a| a.search);
+    locating(true);
+    set(
+        "hint",
+        "Allow location access for this forecast, or type a city instead.",
+    );
+    let options = web_sys::PositionOptions::new();
+    options.set_enable_high_accuracy(false);
+    options.set_maximum_age(60_000);
+    options.set_timeout(12_000);
+    let request = js_sys::Promise::new(&mut |success, error| {
+        if let Err(e) = geo.get_current_position_with_error_callback_and_options(
+            &success,
+            Some(&error),
+            &options,
+        ) {
+            let _ = error.call1(&JsValue::UNDEFINED, &e);
+        }
+    });
+    spawn_local(async move {
+        let result = JsFuture::from(request).await;
+        if app(|a| a.search != ticket || a.open) {
+            return;
+        }
+        locating(false);
+        match result {
+            Ok(value) => {
+                let coords = value.unchecked_into::<web_sys::Position>().coords();
+                if let Some((lat, lon)) = device_point(coords.latitude(), coords.longitude()) {
+                    pick(format!("My location · {lat:.2}°, {lon:.2}°"), lat, lon);
+                } else {
+                    set(
+                        "hint",
+                        "Couldn’t read your position. Try again or search for a city.",
+                    );
+                }
+            }
+            Err(err) => {
+                let code = js_sys::Reflect::get(&err, &"code".into())
+                    .ok()
+                    .and_then(|v| v.as_f64());
+                set("hint",match code {
+                    Some(1.) => "Location is blocked. Allow it in your site settings or search for a city.",
+                    Some(3.) => "Location timed out. Try again or enter a city.",
+                    _ => "Couldn’t get your location. Check location services or enter a city."
+                });
+            }
+        }
+    });
+}
+pub(super) fn clear_query() {
+    locating(false);
     app(|a| {
         a.search += 1;
         a.results.clear();
@@ -32,10 +116,7 @@ fn clear_query() {
     });
     html("places", "");
     hide("pin", true);
-    set(
-        "hint",
-        "Choose a city for a live forecast, or tap the globe.",
-    );
+    set("hint", DEFAULT_HINT);
 }
 pub(super) fn show_picker() {
     stop();
@@ -85,7 +166,14 @@ fn launch(name: String, lat: f64, lon: f64, live: bool) {
     earth::select(lat, lon);
     select("view").set_selected_index(0);
     sliders(Params::default());
-    for key in ["inputs", "analysis", "sensitivity", "ideal", "regional"] {
+    for key in [
+        "why",
+        "inputs",
+        "analysis",
+        "sensitivity",
+        "ideal",
+        "regional",
+    ] {
         let _ = el(key).remove_attribute("open");
     }
     show_lab();
@@ -117,6 +205,7 @@ pub(super) fn point(lat: f64, lon: f64) {
     }
 }
 pub(super) fn bind() {
+    click("locate", locate_once);
     html(
         "date",
         &(5..=11)
@@ -130,6 +219,7 @@ pub(super) fn bind() {
     let _ = option.set_attribute("hidden", "");
     let _ = el("date").append_child(&option);
     click("more", || {
+        clear_query();
         let open = el("archive").has_attribute("hidden");
         if select("date").value() == SNOW_DAY {
             select("date").set_selected_index(3)
@@ -181,6 +271,9 @@ pub(super) fn bind() {
         if hash == "#results" {
             let _ = el("network").set_attribute("open", "");
         }
+        if hash == "#film" || hash == "#results" {
+            clear_query()
+        }
         let target = hash.trim_start_matches('#');
         if let Some((_, index, day)) = DEMOS.into_iter().find(|d| d.0 == target) {
             if !app(|a| a.open) || target != route() {
@@ -208,6 +301,7 @@ pub(super) fn bind() {
     });
     on(&el("search"), "submit", |e| {
         e.prevent_default();
+        clear_query();
         search();
     });
     on(&el("places"), "click", |e| {

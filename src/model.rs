@@ -96,6 +96,61 @@ fn gradient(obs: Obs, near: &[Neighbor]) -> [f64; 2] {
     let det = xx * yy - xy * xy;
     [(yy * xt - xy * yt) / det, (xx * yt - xy * xt) / det]
 }
+fn temperature_profile(hist: &[Obs], t0: i64, mean: f64) -> [f64; 24] {
+    let mut profile = [mean; 24];
+    for (i, v) in profile.iter_mut().enumerate() {
+        let mut total = 0.;
+        let mut weight = 0.;
+        for o in hist.iter().filter(|o| o.at < t0) {
+            let d = ((o.at - t0).div_euclid(3600) - i as i64).rem_euclid(24);
+            let w = match d.min(24 - d) {
+                0 => 1.,
+                1 => 0.45,
+                _ => 0.,
+            };
+            total += o.t * w;
+            weight += w;
+        }
+        if weight > 0. {
+            *v = total / weight
+        }
+    }
+    profile
+}
+
+/// Additive explanation of the unperturbed temperature, in degrees Celsius.
+/// The remainder groups the short-term trend, transport and moisture/pressure
+/// corrections. Derive it from the stored output without reissuing a forecast.
+#[derive(Debug, Clone, Copy)]
+pub struct TemperatureBreakdown {
+    pub daily: f64,
+    pub retained: f64,
+    pub adjustments: f64,
+    pub samples: usize,
+}
+pub fn explain_temperature(
+    history: &[Obs],
+    run: &Run,
+    lead: usize,
+) -> Option<TemperatureBreakdown> {
+    let point = run.points.get(lead)?;
+    let t0 = run.initial.at;
+    let hist: Vec<_> = history
+        .iter()
+        .copied()
+        .filter(|o| o.at <= t0 && o.at > t0 - 168 * 3600)
+        .collect();
+    let cycle = temperature_profile(&hist, t0, avg(hist.iter().map(|o| o.t))?);
+    let daily = cycle[lead % 24];
+    let retained = (run.initial.t - cycle[0]) * (-(lead as f64) / run.params.memory).exp();
+    Some(TemperatureBreakdown {
+        daily,
+        retained,
+        adjustments: point.t - (daily + retained),
+        samples: hist.len(),
+    })
+}
+
 /// Only samples through the specified cutoff enter the fit. References and
 /// targets are attached downstream. No random number generator is involved.
 pub fn forecast(
@@ -150,24 +205,7 @@ pub fn forecast_size<const N: usize>(
         return Err("Need at least 24 valid reports in the preceding week");
     }
     let mean = avg(hist.iter().map(|o| o.t)).unwrap();
-    let mut profile = [mean; 24];
-    for (i, v) in profile.iter_mut().enumerate() {
-        let mut total = 0.;
-        let mut weight = 0.;
-        for o in hist.iter().filter(|o| o.at < t0) {
-            let d = ((o.at - t0).div_euclid(3600) - i as i64).rem_euclid(24);
-            let w = match d.min(24 - d) {
-                0 => 1.,
-                1 => 0.45,
-                _ => 0.,
-            };
-            total += o.t * w;
-            weight += w;
-        }
-        if weight > 0. {
-            *v = total / weight
-        }
-    }
+    let profile = temperature_profile(&hist, t0, mean);
     let tendency = nearest(&hist, t0 - 10800);
     let slope = tendency
         .map(|o| ((initial.t - o.t - profile[0] + profile[21]) / 3.).clamp(-1.25, 1.25))

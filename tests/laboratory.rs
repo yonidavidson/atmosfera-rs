@@ -224,6 +224,9 @@ fn live_entries_remain_frozen() {
         observed: vec![],
         run: r,
     };
+    assert_eq!(e.targets(1).count(), 0);
+    assert_eq!(e.targets(24).count(), 23);
+    assert_eq!(e.targets(24).next().unwrap().at, e.run.points[2].at);
     let until = e.run.points[2].at;
     e.extend(&v, until);
     assert_eq!(e.observed.len(), 1);
@@ -314,4 +317,65 @@ fn actual_weather_not_temperature_drives_particles() {
     assert_eq!(data[0].weather, None);
     assert_eq!(data[1].weather, Some(Weather::Snow));
     assert_eq!(data[2].weather, Some(Weather::Rain));
+}
+
+#[test]
+fn position_is_validated_and_rounded_before_use() {
+    assert_eq!(device_point(32.4712, -34.9772), Some((32.47, -34.98)));
+    assert_eq!(device_point(0., 0.), Some((0., 0.)));
+    assert_eq!(device_point(-90., 180.), Some((-90., 180.)));
+    assert_eq!(device_point(f64::NAN, 0.), None);
+    assert_eq!(device_point(89., 180.1), None);
+    assert_eq!(device_point(-91., 0.), None);
+}
+
+#[test]
+fn explanation_reproduces_frozen_forecast_without_future_readings() {
+    let (mut history, neighbors) = demo();
+    let r = run(&history, &neighbors);
+    for lead in [1, 6, 12, 24, 48, 72] {
+        let b = explain_temperature(&history, &r, lead).unwrap();
+        assert!((b.daily + b.retained + b.adjustments - r.points[lead].t).abs() < 1e-12);
+        assert_eq!(
+            b.samples,
+            history
+                .iter()
+                .filter(|o| o.at <= r.initial.at && o.at > r.initial.at - 168 * 3600)
+                .count()
+        );
+        if lead % 24 == 0 {
+            assert!(
+                (b.retained - (r.initial.t - b.daily) * (-(lead as f64) / r.params.memory).exp())
+                    .abs()
+                    < 1e-10
+            );
+        }
+    }
+    let b = explain_temperature(&history, &r, 24).unwrap();
+    for o in history.iter_mut().filter(|o| o.at > r.initial.at) {
+        o.t = 1000.;
+    }
+    assert_eq!(
+        b.daily,
+        explain_temperature(&history, &r, 24).unwrap().daily
+    );
+    assert!(explain_temperature(&history, &r, 73).is_none());
+}
+#[test]
+fn pooled_scores_count_hours_not_station_means() {
+    let mut a = Pair::default();
+    a.model.add(-5.);
+    a.base.add(2.);
+    let mut b = Pair::default();
+    for _ in 0..3 {
+        b.model.add(1.);
+        b.base.add(-4.);
+    }
+    let mut invalid = a;
+    invalid.model.add(99.);
+    let pool = Pair::pool([a, b, invalid].into_iter());
+    assert_eq!(pool.model.mae(), Some(2.));
+    assert_eq!(pool.base.mae(), Some(3.5));
+    assert_eq!(pool.model.n, 4);
+    assert_eq!(Pair::pool(std::iter::empty()).base.mae(), None);
 }

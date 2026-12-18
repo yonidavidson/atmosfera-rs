@@ -1,0 +1,84 @@
+/* Location, forecast status and plain-language verification */
+#chooser h1{margin-bottom:1rem}
+#chooser .invitation{font-size:1.06rem;line-height:1.5;max-width:42ch;color:#cedbea;margin:0 0 1.2rem}
+#locate{width:100%;border-radius:2rem;border-color:#44637a;color:var(--cyan);margin:.65rem 0 0;min-height:48px;background:#0b1c2a}
+#locate:hover{background:#112b41}
+#locate svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round}
+#locate:disabled{opacity:.8}
+#chooser .hint{margin-bottom:1.25rem;line-height:1.45}
+#places:not(:empty)~#locate{display:none}
+#progress{margin:.8rem 0 .4rem;padding:0;display:flex;align-items:center;gap:.7rem;list-style:none;font-size:.93rem;line-height:1.35}
+#progress li{display:flex;align-items:center;gap:.44rem;color:#b0c1d9;white-space:nowrap;flex:1}
+#progress li:last-child{flex:none}
+#progress li:not(:last-child):after{content:"";height:1px;flex:1;background:#7897ad66;margin-left:.35rem}
+#progress li:before{content:"";box-sizing:border-box;width:18px;height:18px;border:1px solid currentColor;border-radius:50%;display:grid;place-content:center;font-size:13px;font-weight:bold}
+#progress .done:before{content:"✓";background:var(--cyan);color:#032032;border-color:var(--cyan)}
+#progress .done{color:var(--cyan)}
+#progress .active,#progress .waiting{color:#ffce95}
+#progress .active:before,#progress .waiting:before{content:"";background:currentColor;box-shadow:inset 0 0 0 4px #0d1827}
+#verdict{gap:.35rem}
+#verdict span{max-width:68ch}
+#verdict strong{color:#eaf6ff}
+.modelNote{border-block:1px solid #aecafc38;padding-top:1.1rem}
+.modelNote h3{font-size:1.25rem;margin:0}
+#methodSummary,#math p,#evidence p,#guide,#hourStory{line-height:1.55;color:#c4d4e5;margin:.45rem 0}
+#guide,#hourStory,#methodSummary{font-size:.96rem}
+#hourStory:empty{display:none}
+#hourStory{color:var(--cyan);margin-top:.7rem}
+#why{padding:0 0 .25rem;border:none}
+#why summary{color:var(--cyan);padding:.7rem 0}
+#why a,.jump a,#sourcefiles a{display:inline-flex;align-items:center;min-height:46px;font-size:.94rem}
+.jump{display:flex;gap:.3rem 2rem;flex-wrap:wrap;margin:.2rem 0 1rem}
+#inputs{margin-top:1.4rem}
+.equation{display:grid;grid-template-columns:minmax(0,1fr) auto;max-width:34rem;margin:1rem 0;align-items:stretch}
+.equation>*{padding:.55rem 0;border-bottom:1px solid var(--line);line-height:1.45}
+.equation>:nth-child(even){font:1rem var(--mono);text-align:right;padding-left:.7rem}
+.equation strong{color:var(--cyan);border:0}
+#results{padding-top:3.5rem;padding-bottom:2rem}
+#results h2{font-size:clamp(2rem,4.3vw,4rem)}
+#results>p{margin-bottom:1.5rem}
+#evidence{padding-block:1.3rem;border-block:1px solid var(--line)}
+#evidence h3{font-size:1.27rem;line-height:1.3;margin:0}
+#evidence p{max-width:78ch}
+.pairs{display:grid;grid-template-columns:1fr 1fr;gap:3rem;margin:1.8rem 0}
+#evidence .pairs h3{font-size:1.05rem;letter-spacing:0;font-weight:700}
+.pairs section>strong{display:block;margin-top:.75rem;font-size:1rem}
+.pairs section>small{display:block}
+.bars{margin:.65rem 0;display:grid;gap:.45rem}
+.bars div{display:grid;align-items:center;grid-template-columns:6.25rem 1fr 5.3rem;gap:.5rem}
+.bars b{font:1rem var(--mono);justify-self:end}
+.bars i{height:.5rem;border-radius:1rem;background:var(--cyan)}
+.bars div+div i{background:#ffc18c}
+#network{margin-top:.55rem}
+#play{padding:.5rem .7rem;white-space:nowrap}
+@media(max-width:760px){
+#chooser .invitation{font-size:.975rem;margin-bottom:1rem}
+#chooser .hint{font-size:.895rem}
+#chooser .quick>span{line-height:1.35}
+#progress{font-size:.86rem;gap:.45rem}
+#progress li{gap:.32rem}
+#progress li:not(:last-child):after{margin-left:0}
+#why a,.jump a{font-size:.91rem}
+.jump{justify-content:space-between;column-gap:.75rem}
+.pairs{grid-template-columns:minmax(0,1fr);gap:1.45rem;margin:1.5rem 0}
+#evidence p,#methodSummary,#hourStory,#guide{font-size:.94rem}
+#evidence h3{font-size:1.12rem}
+#plot{scroll-margin-top:6px}
+#tracktools button{font-size:.93rem}
+}
+@media(max-width:380px){
+#chooser h1{font-size:clamp(2.9rem,13.5vw,3.15rem)}
+#progress{font-size:.81rem;gap:.32rem}
+#progress li:before{width:15px;height:15px;font-size:11px}
+.bars div{grid-template-columns:5.35rem 1fr 4.6rem;font-size:.9rem}
+.bars b{font-size:.935rem}
+#tracktools button{font-size:.875rem}
+#play{font-size:.89rem}
+.jump{gap:0 .6rem}
+.jump a{font-size:.85rem}
+}
+@media(max-height:520px) and (min-width:701px){
+#progress{margin:.35rem 0}
+#lab .labrow{margin:.25rem 0}
+#lab #status{margin-bottom:.18rem}
+}

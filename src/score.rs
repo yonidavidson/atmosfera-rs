@@ -33,6 +33,19 @@ pub struct Pair {
     pub model: Loss,
 }
 impl Pair {
+    /// Pool matched hours, never station averages. Reject mismatched counts.
+    pub fn pool(pairs: impl Iterator<Item = Pair>) -> Self {
+        let mut total = Self::default();
+        for pair in pairs.filter(|p| p.base.n == p.model.n && p.base.n > 0) {
+            for (out, part) in [(&mut total.base, pair.base), (&mut total.model, pair.model)] {
+                out.n += part.n;
+                out.abs += part.abs;
+                out.signed += part.signed;
+                out.square += part.square;
+            }
+        }
+        total
+    }
     pub fn skill(self) -> Option<f64> {
         let b = self.base.mae()?;
         if b <= 0. {

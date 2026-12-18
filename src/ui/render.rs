@@ -102,7 +102,19 @@ pub(super) fn details() {
         } else {
             format!("{change:+.1}°C")
         };
-        let values = if a.h > 1 {
+        let values = if let Some(actual) = matches(e, a.h) {
+            bit(
+                if e.modeled {
+                    "Grid estimate"
+                } else {
+                    "Measured"
+                },
+                &format!("{:.1}°C", actual.t),
+            ) + &bit(
+                "Error at end",
+                &format!("{:.1}°C", (end.t - actual.t).abs()),
+            )
+        } else if a.h > 1 {
             bit("Forecast low", &format!("{low:.1}°C"))
                 + &bit("Forecast high", &format!("{high:.1}°C"))
         } else {
@@ -121,49 +133,8 @@ pub(super) fn details() {
                 "Save & track"
             },
         );
-        let verdict = if let Some(error) = s.temp.mae() {
-            let base = s.reference[0].base.mae();
-            let n = s.temp.n;
-            let reports = if e.modeled {
-                "grid estimates"
-            } else {
-                "reports"
-            };
-            let label = if n == 1 {
-                "1 match".to_owned()
-            } else {
-                format!("{n} matched {reports}")
-            };
-            let comparison = base
-                .map(|b| format!(" · A constant temperature missed by {b:.2}°C on average."))
-                .unwrap_or_default();
-            format!("<strong>{error:.2}°C average error</strong><span>{label}{comparison}</span>")
-        } else if e.replay {
-            "<strong>No matches for this interval</strong><span>Choose a longer forecast to check later reports.</span>".into()
-        } else {
-            let end = e.run.points[a.h].at;
-            let kind = if e.modeled {
-                "grid estimates"
-            } else {
-                "reports"
-            };
-            let title = if end < now() {
-                "No matches in this interval"
-            } else if is_saved {
-                "Tracking this forecast"
-            } else {
-                "Waiting for later data"
-            };
-            let text = if end < now() {
-                "Check for delayed data or start a new forecast.".to_string()
-            } else if is_saved {
-                format!("Checks {kind} every 15 minutes while open. Resumes on this device.")
-            } else {
-                format!("Save to compare with later {kind} on this device.")
-            };
-            format!("<strong>{title}</strong><span>{text}</span>")
-        };
-        html("verdict", &verdict);
+        guide::verdict(e, &s, a.h, is_saved);
+        guide::explain(e, a.h);
         let mut s = String::new();
         for (name, v) in [
             ("Dew point", fmt(o.td, "°C")),
@@ -276,6 +247,7 @@ pub(super) fn draw() {
         let h = a.h;
         let at = a.step;
         let f = &e.run.points[at];
+        guide::hour(e, k, at, matches(e, at));
         let unit = ["°C", "°C", "°C", "%", " hPa", " m/s", "%"][k];
         set(
             "charttitle",
@@ -300,11 +272,15 @@ pub(super) fn draw() {
         } else {
             "Measured"
         };
+        let available = at == 0 || matches(e, at).is_some();
         let keys = match k {
             1 => vec![(CYAN, "Forecast minus reference"), (MUTE, "Zero error")],
             2 => vec![(CYAN, "Member minus control"), (MUTE, "Control")],
             0 => {
-                let mut v = vec![(CYAN, "Forecast"), (GOLD, label), (MUTE, "Persistence")];
+                let mut v = vec![(CYAN, "Lab"), (MUTE, "No change")];
+                if e.observed.iter().any(|o| o.at <= e.run.points[h].at + 1800) {
+                    v.push((GOLD, label))
+                }
                 if !e.professional.is_empty() {
                     v.push((LILAC, "GFS"))
                 }
@@ -475,7 +451,13 @@ pub(super) fn draw() {
             read += &bit(label, &num(matches(e, at).map(|o| o.t), d, unit))
         } else {
             read += &bit("Forecast", &num(pred, d, unit));
-            read += &bit(label, &num(actual, d, unit));
+            let awaiting = !available && !e.replay && f.at > now() && e.eligible(f);
+            let reference = if awaiting {
+                "Pending".into()
+            } else {
+                num(actual, d, unit)
+            };
+            read += &bit(label, &reference);
             read += &bit(
                 "Difference",
                 &num(
@@ -488,33 +470,38 @@ pub(super) fn draw() {
         html("readout", &read);
         let s = Score::compute(&e.run, &e.observed, &e.professional, at);
         let mut stats = String::new();
-        for (key, n) in [
-            ("Matched hours", s.temp.n.to_string()),
-            ("MAE", num(s.temp.mae(), 2, "°C")),
-            ("RMSE", num(s.temp.rmse(), 2, "°C")),
-            ("Mean bias", num(s.temp.bias(), 2, "°C")),
-            ("Inside band", pct(s.envelope.mae())),
-            ("Wind angle MAE", fmt(s.angle.mae(), "°")),
-            ("Rain Brier score", num(s.brier(), 3, "")),
-            ("Mean spread", num(s.spread.mae(), 3, "°C")),
-        ] {
-            stats += &bit(key, &n)
+        if s.temp.n == 0 {
+            set("numbers","No matched temperatures yet. Move the chart cursor to a later hour or check for new reports.");
+            set("baselines", "");
+        } else {
+            for (key, n) in [
+                ("Matched hours", s.temp.n.to_string()),
+                ("MAE", num(s.temp.mae(), 2, "°C")),
+                ("RMSE", num(s.temp.rmse(), 2, "°C")),
+                ("Mean bias", num(s.temp.bias(), 2, "°C")),
+                ("Inside band", pct(s.envelope.mae())),
+                ("Wind angle MAE", fmt(s.angle.mae(), "°")),
+                ("Rain Brier score", num(s.brier(), 3, "")),
+                ("Mean spread", num(s.spread.mae(), 3, "°C")),
+            ] {
+                stats += &bit(key, &n)
+            }
+            html("numbers", &stats);
+            let mut t=String::from("<table><thead><tr><th>Reference</th><th>Pairs</th><th>MAE °C</th><th>Skill</th></tr></thead><tbody>");
+            for (name, v) in ["No change", "Previous day", "2019–23 mean", "GFS"]
+                .iter()
+                .zip(s.reference)
+            {
+                t += &format!(
+                    "<tr><td>{name}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                    v.base.n,
+                    val(v.base.mae()),
+                    pct(v.skill())
+                )
+            }
+            t += "</tbody></table>";
+            html("baselines", &t);
         }
-        html("numbers", &stats);
-        let mut t=String::from("<table><thead><tr><th>Reference</th><th>Pairs</th><th>MAE °C</th><th>Skill</th></tr></thead><tbody>");
-        for (name, v) in ["Persistence", "Daily repeat", "2019–23 mean", "GFS"]
-            .iter()
-            .zip(s.reference)
-        {
-            t += &format!(
-                "<tr><td>{name}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
-                v.base.n,
-                val(v.base.mae()),
-                pct(v.skill())
-            )
-        }
-        t += "</tbody></table>";
-        html("baselines", &t);
         set(
             "buttertext",
             &format!(
@@ -531,6 +518,10 @@ pub(super) fn board() {
     let b = idx("compare");
     let mut t=if mode==0{"<p>8 July 2024 · one historical start per station. Bars show mean absolute temperature error in °C. Shorter is better.</p>"}else{"<p>Prospective station trials only. Counts are forecast and observation pairs. Each forecast is frozen before comparison.</p>"}.to_owned();
     app(|a| {
+        if !a.scores_ready[mode] {
+            t += "<p>Loading scores…</p>";
+            return;
+        }
         let data: Vec<_> = a.scores[mode].iter().filter(|r| r.1 == h).collect();
         let max = data
             .iter()

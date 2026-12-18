@@ -154,7 +154,8 @@ pub(super) fn load_case() {
     hide("weather", true);
     hide("recovery", true);
     heading(&app(|a| a.city.0.clone()));
-    set("status", "Loading station catalog…");
+    guide::progress(0, "active");
+    set("status", "Finding a reporting station…");
     el("status").set_class_name("loading");
     hide("fieldtools", true);
     set("field", "");
@@ -163,7 +164,14 @@ pub(super) fn load_case() {
     if !app(|a| a.ready) {
         return;
     }
-    set("status", "Loading reports…");
+    set(
+        "status",
+        if app(|a| a.modeled) {
+            "Reading local model estimates from the past week…"
+        } else {
+            "Reading the past week of weather reports…"
+        },
+    );
 
     spawn_local(async move {
         let res = prepare(ticket).await;
@@ -190,6 +198,7 @@ pub(super) fn load_case() {
             Err(msg) => {
                 set("status", &msg);
                 hide("recovery", false);
+                hide("progress", true);
                 el("status").set_class_name("error")
             }
         }
@@ -277,7 +286,7 @@ async fn prepare(ticket: u32) -> Result<Experiment, String> {
         if let Some(initial) = history.last() {
             set(
                 "status",
-                "Checking two nearby stations for a temperature gradient…",
+                "Checking if wind is bringing in warmer or cooler air…",
             );
             let other: Vec<_> = sorted(site.1, site.2)
                 .into_iter()
@@ -308,6 +317,11 @@ async fn prepare(ticket: u32) -> Result<Experiment, String> {
             }
         }
     }
+    if app(|a| a.generation) != ticket {
+        return Err("Cancelled".into());
+    }
+    guide::progress(1, "active");
+    set("status", "Calculating 17 forecast paths in this browser…");
     let run = app(|a| forecast(&history, &neighbors, cut, 72, params(), &a.norm, &site.0))
         .map_err(|m| {
             if replay {
@@ -322,7 +336,11 @@ async fn prepare(ticket: u32) -> Result<Experiment, String> {
         if app(|a| a.generation) != ticket {
             return Err("Cancelled".into());
         }
-        set("status", "Freezing the independent GFS comparison…");
+        guide::progress(2, "active");
+        set(
+            "status",
+            "Forecast ready. Loading the professional forecast for comparison…",
+        );
         get(&grid_url(site.1, site.2, 0, true))
             .await
             .map(|s| grid(&s).into_iter().filter(|o| o.at > cut).collect())
@@ -375,7 +393,7 @@ pub(super) fn refresh() {
     }) else {
         return;
     };
-    set("message", "Checking subsequent reports…");
+    set("message", "Checking for later data…");
     spawn_local(async move {
         let r = get(&url).await;
         let recent = if let Some(next) = recent {
@@ -420,14 +438,7 @@ pub(super) fn refresh() {
                     .copied()
                     .or(a.latest);
                 e.extend(&data, cut);
-                set(
-                    "message",
-                    &format!(
-                        "Checked at {} UTC · {} eligible matches.",
-                        stamp(cut),
-                        e.observed.len()
-                    ),
-                );
+                set("message", &format!("Last checked at {} UTC.", stamp(cut)));
                 if is_tracked(e) {
                     update_matches(e);
                 }

@@ -25,11 +25,15 @@ The simplest daily pattern won this replay. All 24 subsequent reports fell outsi
 
 ## Try it
 
-1. [Choose a location](https://yonidavidson.github.io/atmosfera-rs/#home). Search for a city, enter latitude and longitude, or tap the globe and confirm the point. Check the station name, distance and UTC time. **Local model grid** uses an Open-Meteo estimate near your coordinates.
-2. Select a forecast length. **Save & track** pins one live run on this device. A visible, tracked forecast checks for reports every 15 minutes. Reopen the laboratory to resume it. **Change place → Saved runs** holds earlier forecasts.
+1. [Choose a location](https://yonidavidson.github.io/atmosfera-rs/#home). Tap **Use my location** to request a one-time browser position. You can also search for a city, enter latitude and longitude, or tap the globe and confirm the point. Check the station name, distance and UTC time. **Local model grid** uses an Open-Meteo estimate near your coordinates.
+2. Your browser calculates the forecast automatically. Select a forecast length. Open **See the algorithm & calculation** to trace the temperature back to the past week’s daily cycle and the current conditions. **Play hours** moves through the existing predictions. **Save & track** pins one live run on this device. A visible, tracked forecast checks for reports every 15 minutes. Reopen the laboratory to resume it. **Change place → Saved runs** holds earlier forecasts.
 3. For an immediate comparison, replay [London rain](https://yonidavidson.github.io/atmosfera-rs/#rain), [Reykjavík snow](https://yonidavidson.github.io/atmosfera-rs/#snow) or [Dubai heat](https://yonidavidson.github.io/atmosfera-rs/#heat). The frame reflects the summary temperature and reported weather code. **Atmosphere** switches the effect off.
 4. [Repeat the film’s JFK experiment](https://yonidavidson.github.io/atmosfera-rs/#jfk). Scrub to hour 11 to see the model run 3.08°C too warm. Open **Butterfly effect** and change a starting error. Choose **Compare 17 paths** to inspect the spread. The separate Lorenz plot shows sensitivity in a chaotic system.
 5. Export CSV for the selected horizon or JSON for the full experiment.
+
+[How accurate is the lab?](https://yonidavidson.github.io/atmosfera-rs/#results) The public scorecard pools matched station-hours from prospective runs, with separate comparisons against GFS and holding the initial temperature constant. It measures average absolute error in °C. Results update as reports arrive.
+
+**Location privacy** · The lab rounds device coordinates to 0.01° before selecting an airport locally. Station mode requests data by airport ID and obtains a professional comparison near that airport. Grid mode sends the rounded point to Open-Meteo. Saved runs and exports include the selected point. The lab never watches your movement.
 
 The laboratory runs entirely in Rust compiled to WebAssembly, with HTML, CSS and the generated wasm-bindgen loader. It works without WebGPU, threads, an application backend or API keys. The network supplies weather data. The forecast runs locally. Saved records are scoped to the current browser and website origin.
 
