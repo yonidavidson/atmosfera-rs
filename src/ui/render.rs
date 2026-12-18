@@ -20,10 +20,14 @@ fn fmt(o: Option<f64>, u: &str) -> String {
     num(o, 1, u)
 }
 pub(super) fn heading(name: &str) {
-    let (city, region) = if name.contains(" · ") {
-        name.split_once(", ")
-            .or_else(|| name.split_once(" · "))
-            .unwrap_or((name, ""))
+    // Only the place name before the separator can contain an admin region.
+    // A comma in the subtitle belongs to the device coordinate pair.
+    let (city, region) = if let Some((place, suffix)) = name.split_once(" · ") {
+        if let Some((city, _)) = place.split_once(", ") {
+            (city, &name[city.len() + 2..])
+        } else {
+            (place, suffix)
+        }
     } else {
         (name, "")
     };
