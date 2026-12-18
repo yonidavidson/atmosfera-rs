@@ -276,3 +276,42 @@ fn lorenz_converges_short_term() {
         assert!((a[i] - b[i]).abs() < 1e-4)
     }
 }
+
+#[test]
+fn actual_weather_not_temperature_drives_particles() {
+    assert_eq!(weather_code("-TSRA BR"), Some(Weather::Rain));
+    assert_eq!(weather_code("FZDZ"), Some(Weather::Rain));
+    assert_eq!(weather_code("-RASN"), Some(Weather::Mixed));
+    assert_eq!(weather_code("VCSH VCSN RERA M"), None);
+    assert_eq!(weather_code("BR"), Some(Weather::Fog));
+    let mut london = sample("EGLL");
+    let before = london.clone();
+    annotate_weather("EGLL", &mut london, include_str!("../web/data/weather.csv"));
+    let at = parse_time("2024-07-07 12:50").unwrap();
+    assert_eq!(nearest(&london, at).unwrap().weather, Some(Weather::Rain));
+    assert_eq!(nearest(&london, at + 3600).unwrap().weather, None);
+    assert_eq!(run(&before, &[]).points, run(&london, &[]).points);
+    let snow = sample("BIRK-winter");
+    assert!(snow.is_empty()); // The file name cannot be used as a station ID.
+    let winter = metar("BIRK", include_str!("../web/data/BIRK-winter.csv"));
+    let snow_at = parse_time("2024-01-18 12:00").unwrap();
+    let r = forecast(
+        &winter,
+        &[],
+        snow_at,
+        72,
+        Params::default(),
+        &Normals::new(),
+        "BIRK",
+    )
+    .unwrap();
+    assert_eq!(r.initial.weather, Some(Weather::Snow));
+    let later = nearest(&winter, snow_at + 3600).unwrap();
+    assert_eq!(later.t, r.initial.t);
+    assert_eq!(later.weather, None);
+    let data =
+        grid(r#"{"hourly":{"time":[1,2,3],"temperature_2m":[-8,-2,10],"weather_code":[0,73,61]}}"#);
+    assert_eq!(data[0].weather, None);
+    assert_eq!(data[1].weather, Some(Weather::Snow));
+    assert_eq!(data[2].weather, Some(Weather::Rain));
+}

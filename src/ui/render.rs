@@ -19,36 +19,154 @@ fn bit(k: &str, v: &str) -> String {
 fn fmt(o: Option<f64>, u: &str) -> String {
     num(o, 1, u)
 }
+pub(super) fn heading(name: &str) {
+    let (city, region) = if name.contains(" · ") {
+        name.split_once(", ")
+            .or_else(|| name.split_once(" · "))
+            .unwrap_or((name, ""))
+    } else {
+        (name, "")
+    };
+    set("place", city);
+    set("region", region);
+}
 pub(super) fn details() {
     app(|a| {
         let Some(e) = &a.active else { return };
-        let o = e.run.initial;
+        let initial = e.run.initial;
+        let o = if e.replay {
+            initial
+        } else {
+            a.latest
+                .or_else(|| e.observed.last().copied())
+                .unwrap_or(initial)
+        };
         let site = &e.site;
         let distance = km(site.1, site.2, e.lat, e.lon);
-        let kind = if e.replay {
-            "Historical replay · METAR"
-        } else if e.modeled {
-            "Model estimates · Open-Meteo"
+        let origin = if e.modeled {
+            "Open-Meteo grid".to_owned()
+        } else if site.4.to_lowercase() == e.name.to_lowercase() {
+            site.0.clone()
         } else {
-            "Live station · METAR"
+            format!("{} · {}", site.4, site.0)
         };
-        set("place", &e.name);
-        set(
+        heading(&e.name);
+        html(
             "status",
             &format!(
-                "{kind} · {} ({}) · {:.1} km from selection · {} UTC",
-                site.0,
-                site.4,
-                distance,
+                "{} · {distance:.1} km away <time>{} UTC</time>",
+                escaped(&origin),
                 stamp(o.at)
             ),
         );
+        set(
+            "when",
+            if e.replay {
+                "At the start"
+            } else if now() - o.at > 10800 {
+                "Last available"
+            } else if e.modeled {
+                "Local estimate"
+            } else {
+                "Latest report"
+            },
+        );
         set("current", &format!("{:.1}°C", o.t));
+        let weather = match o.weather {
+            Some(Weather::Rain) => "Rain or drizzle",
+            Some(Weather::Snow) => "Snow",
+            Some(Weather::Mixed) => "Rain and snow",
+            Some(Weather::Fog) => "Mist or fog",
+            None => "",
+        };
+        set("phenomenon", weather);
+        atmosphere::paint(o);
+        let mut mini = String::new();
+        for (label, value) in [
+            ("Feels like", fmt(o.feels, "°C")),
+            ("Humidity", num(o.rh, 0, "%")),
+            ("Wind", fmt(o.wind, " m/s")),
+        ] {
+            if value != "—" {
+                mini += &bit(label, &value)
+            }
+        }
+        html("snapshot", &mini);
+        let points = &e.run.points[1..=a.h];
+        let end = &points[a.h - 1];
+        let high = points.iter().map(|p| p.t).fold(f64::NEG_INFINITY, f64::max);
+        let low = points.iter().map(|p| p.t).fold(f64::INFINITY, f64::min);
+        let change = end.t - initial.t;
+        let delta = if change.abs() < 0.05 {
+            "No change".to_string()
+        } else {
+            format!("{change:+.1}°C")
+        };
+        let values = if a.h > 1 {
+            bit("Forecast low", &format!("{low:.1}°C"))
+                + &bit("Forecast high", &format!("{high:.1}°C"))
+        } else {
+            bit("Change", &delta)
+        };
+        html("outlook",&format!("<div class=endpoint><span>Forecast · +{} h</span><strong>{:.1}°C</strong><small>{} UTC</small></div><div class=range>{values}</div>",a.h,end.t,&stamp(end.at)[5..]));
+        let s = Score::compute(&e.run, &e.observed, &e.professional, a.h);
+        let is_saved = is_tracked(e);
+        set(
+            "save",
+            if e.replay {
+                "Save replay"
+            } else if is_saved {
+                "Stop tracking"
+            } else {
+                "Save & track"
+            },
+        );
+        let verdict = if let Some(error) = s.temp.mae() {
+            let base = s.reference[0].base.mae();
+            let n = s.temp.n;
+            let reports = if e.modeled {
+                "grid estimates"
+            } else {
+                "reports"
+            };
+            let label = if n == 1 {
+                "1 match".to_owned()
+            } else {
+                format!("{n} matched {reports}")
+            };
+            let comparison = base
+                .map(|b| format!(" · A constant temperature missed by {b:.2}°C on average."))
+                .unwrap_or_default();
+            format!("<strong>{error:.2}°C average error</strong><span>{label}{comparison}</span>")
+        } else if e.replay {
+            "<strong>No matches for this interval</strong><span>Choose a longer forecast to check later reports.</span>".into()
+        } else {
+            let end = e.run.points[a.h].at;
+            let kind = if e.modeled {
+                "grid estimates"
+            } else {
+                "reports"
+            };
+            let title = if end < now() {
+                "No matches in this interval"
+            } else if is_saved {
+                "Tracking this forecast"
+            } else {
+                "Waiting for later data"
+            };
+            let text = if end < now() {
+                "Check for delayed data or start a new forecast.".to_string()
+            } else if is_saved {
+                format!("Checks {kind} every 15 minutes while open. Resumes on this device.")
+            } else {
+                format!("Save to compare with later {kind} on this device.")
+            };
+            format!("<strong>{title}</strong><span>{text}</span>")
+        };
+        html("verdict", &verdict);
         let mut s = String::new();
         for (name, v) in [
-            ("Feels like", fmt(o.feels, "°C")),
             ("Dew point", fmt(o.td, "°C")),
-            ("Humidity", num(o.rh, 0, "%")),
             (
                 if e.modeled {
                     "MSL pressure"
@@ -57,8 +175,7 @@ pub(super) fn details() {
                 },
                 fmt(o.p, " hPa"),
             ),
-            ("Wind", fmt(o.wind, " m/s")),
-            ("From", num(o.dir, 0, "°")),
+            ("Wind from", num(o.dir, 0, "°")),
             ("Precipitation", fmt(o.mm, " mm")),
         ] {
             s += &bit(name, &v)
@@ -71,7 +188,7 @@ pub(super) fn details() {
         let n = e
             .history
             .iter()
-            .filter(|v| v.at > o.at - 168 * 3600)
+            .filter(|v| v.at > initial.at - 168 * 3600)
             .count();
         let source = if e.modeled {
             "Open-Meteo best match. Historical and current values are modeled. Subsequent values are model estimates too."
@@ -98,15 +215,22 @@ pub(super) fn details() {
         let baseline = if e.replay {
             "No retrospective professional forecast used.".into()
         } else {
-            format!("Issued {} UTC. {} GFS comparison values retrieved via Open-Meteo. Automatic checks run every 15 minutes while visible. A lead is excluded if its matching window had started at issue.",stamp(e.issued),e.professional.len())
+            format!("Issued {} UTC. {} GFS comparison values retrieved via Open-Meteo. Tracked forecasts check for updates every 15 minutes while open. A lead is excluded if its matching window had started at issue.",stamp(e.issued),e.professional.len())
         };
-        set("provenance",&format!("{} ({:.4}°, {:.4}°), elevation {}. {source} {n} temperature reports in the trailing week. Cutoff {} UTC. {near} {baseline}",site.4,site.1,site.2,fmt(site.3," m"),stamp(e.cut)));
+        set("provenance",&format!("Forecast start {:.1}°C at {} UTC. Border color follows the displayed temperature. Rain and snow use weather codes from the displayed report or grid. {} ({:.4}°, {:.4}°), elevation {}. {source} {n} temperature reports in the trailing week. Cutoff {} UTC. {near} {baseline}",initial.t,stamp(initial.at),site.4,site.1,site.2,fmt(site.3," m"),stamp(e.cut)));
         let url = if e.replay {
-            format!("data/{}.csv", site.0)
+            format!(
+                "data/{}.csv",
+                if stamp(e.cut).starts_with(SNOW_DAY) {
+                    "BIRK-winter"
+                } else {
+                    &site.0
+                }
+            )
         } else if e.modeled {
             grid_url(e.lat, e.lon, 8, false)
         } else {
-            iem(&site.0, e.cut - 8 * 86400, e.cut)
+            station_url(&site.0, e.cut - 8 * 86400, e.cut)
         };
         html(
             "sourcefiles",
@@ -153,8 +277,20 @@ pub(super) fn draw() {
         let at = a.step;
         let f = &e.run.points[at];
         let unit = ["°C", "°C", "°C", "%", " hPa", " m/s", "%"][k];
-        let title = select("view").value();
-        set("charttitle", &title);
+        set(
+            "charttitle",
+            if k == 2 {
+                "Ensemble spread"
+            } else if k == 1 {
+                "Temperature error"
+            } else if e.replay {
+                "Forecast vs. actual"
+            } else if e.modeled {
+                "Forecast vs. grid"
+            } else {
+                "Forecast track"
+            },
+        );
         input("time").set_value(&at.to_string());
         set("step", &format!("+{at} h"));
         let label = if e.modeled {
@@ -317,6 +453,15 @@ pub(super) fn draw() {
             height - 29.
         );
         html("graph", &svg);
+        let _ = el("graph").set_attribute(
+            "aria-label",
+            &format!(
+                "{} for {} through {} hours. Use the time slider to inspect each hour.",
+                select("view").value(),
+                e.name,
+                h
+            ),
+        );
         let (pred, actual) = obs[at];
         let d = if k == 2 { 3 } else { 2 };
         let mut read = bit("Valid · UTC", &stamp(f.at)[5..]);
@@ -403,7 +548,7 @@ pub(super) fn board() {
             };
             return;
         }
-        t += r#"<table><thead><tr><th>Location</th><th>Model</th><th>Ref.</th><th class="extra">RMSE</th><th class="extra">Bias</th><th>Skill</th></tr></thead><tbody>"#;
+        t += r#"<table class="network"><thead><tr><th>Location</th><th>Model</th><th>Ref.</th><th class="extra">RMSE</th><th class="extra">Bias</th><th>Skill</th></tr></thead><tbody>"#;
         for (name, _, s) in data {
             let p = s.reference[b];
             let class = if p.skill().unwrap_or(0.) < 0. {
@@ -412,19 +557,24 @@ pub(super) fn board() {
                 "blue"
             };
             t += &format!(
-                "<tr><td>{}<small>{} pairs</small></td>",
+                "<tr><td class=city>{}<small>{} pairs</small></td>",
                 escaped(name),
                 p.base.n
             );
             for (v, c) in [(p.model, ""), (p.base, "ref")] {
                 t += &format!(
-                    r#"<td>{}<div class="bar {c}" style="width:{:.1}%"></div></td>"#,
+                    r#"<td class="result" data-label="{}">{}<div class="bar {c}" style="width:{:.1}%"></div></td>"#,
+                    if c.is_empty() {
+                        "Model".to_owned()
+                    } else {
+                        escaped(&select("compare").value())
+                    },
                     val(v.mae()),
                     v.mae().unwrap_or(0.) * 94. / max
                 )
             }
             t += &format!(
-                r#"<td class="extra">{}</td><td class="extra">{}</td><td class="{class}">{}</td></tr>"#,
+                r#"<td class="extra" data-label="RMSE">{}</td><td class="extra" data-label="Bias">{}</td><td class="skill {class}" data-label="Skill">{}</td></tr>"#,
                 val(p.model.rmse()),
                 val(p.model.bias()),
                 pct(p.skill())

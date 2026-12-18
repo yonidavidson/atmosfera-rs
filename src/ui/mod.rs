@@ -5,7 +5,10 @@ use std::cell::RefCell;
 use wasm_bindgen::{prelude::*, JsCast};
 use wasm_bindgen_futures::{spawn_local, JsFuture};
 use web_sys::{window, Element, Event, HtmlInputElement, HtmlSelectElement, Response};
+mod atmosphere;
 mod io;
+mod location;
+use location::*;
 mod render;
 use io::*;
 use render::*;
@@ -16,6 +19,10 @@ struct App {
     sites: Vec<Site>,
     norm: Normals,
     mode: bool,
+    modeled: bool,
+    open: bool,
+    pin: Option<(f64, f64)>,
+    latest: Option<Obs>,
     city: (String, f64, f64),
     h: usize,
     step: usize,
@@ -97,6 +104,8 @@ fn clicked(e: &Event) -> Option<usize> {
     e.target()?
         .dyn_into::<Element>()
         .ok()?
+        .closest("[data-i]")
+        .ok()??
         .get_attribute("data-i")?
         .parse()
         .ok()
@@ -145,34 +154,24 @@ fn show_values() {
     }
 }
 pub fn locate(lat: f64, lon: f64) {
-    pick(format!("{lat:.2}°, {lon:.2}°"), lat, lon)
-}
-fn pick(name: String, lat: f64, lon: f64) {
-    app(|a| {
-        a.city = (name, lat, lon);
-        a.mode = true;
-        a.search += 1
-    });
-    html("places", "");
-    select("provider").set_selected_index(0);
-    earth::select(lat, lon);
-    el("lab").scroll_into_view();
-    load_case()
+    point(lat, lon)
 }
 fn controls() {
-    let is_live = app(|a| a.mode);
-    pressed("live", is_live);
-    pressed("replay", !is_live);
-    hide("check", !is_live);
-    for (k, hide) in [("liveonly", !is_live), ("replays", is_live)] {
-        let list = doc().get_elements_by_class_name(k);
-        for i in 0..list.length() {
-            let _ = list
-                .item(i)
-                .unwrap()
-                .toggle_attribute_with_force("hidden", hide);
-        }
-    }
+    let live = app(|a| a.mode);
+    hide("check", !live);
+    hide("fresh", !live);
+    let modeled = app(|a| a.modeled);
+    hide("provider", !live);
+    pressed("station", !modeled);
+    pressed("grid", modeled);
+    set(
+        "tag",
+        if !live {
+            "Historical replay"
+        } else {
+            "Live forecast"
+        },
+    );
 }
 fn stop() {
     app(|a| a.playing = false);
@@ -217,6 +216,7 @@ fn rerun(start: bool) {
         )?;
         e.run = r;
         if !e.replay && start {
+            a.generation += 1;
             e.issued = now();
             e.observed.clear();
         }
@@ -231,7 +231,7 @@ fn rerun(start: bool) {
     draw();
     if start {
         play();
-        el("run").scroll_into_view()
+        el("plot").scroll_into_view()
     }
 }
 #[wasm_bindgen(start)]
@@ -271,44 +271,19 @@ pub fn start() {
             app(|a| {
                 a.h = LEADS[i];
                 if let Some(e) = &mut a.active {
-                    e.horizon = a.h
+                    e.horizon = a.h;
+                    if is_tracked(e) {
+                        update_matches(e);
+                    }
                 }
             });
             inspect(LEADS[i]);
             details()
         }
     });
-    for id in ["preset", "date", "provider"] {
-        change(id, move || {
-            if id == "preset" {
-                let (_, name, lat, lon) = NETWORK[idx(id)];
-                app(|a| a.city = (name.into(), lat, lon));
-                earth::select(lat, lon)
-            }
-            load_case()
-        })
-    }
-    for id in ["live", "replay"] {
-        click(id, move || {
-            app(|a| a.mode = id == "live");
-            if id == "replay" {
-                let (_, _, lat, lon) = NETWORK[idx("preset")];
-                earth::select(lat, lon)
-            }
-            load_case()
-        })
-    }
-    on(&el("search"), "submit", |e| {
-        e.prevent_default();
-        search()
-    });
-    on(&el("places"), "click", |e| {
-        if let Some(i) = clicked(&e) {
-            if let Some((n, y, x)) = app(|a| a.results.get(i).cloned()) {
-                pick(n, y, x)
-            }
-        }
-    });
+    location::bind();
+    atmosphere::bind();
+    location::initial();
     on(&el("time"), "input", |_| {
         inspect(input("time").value_as_number() as usize)
     });
@@ -324,7 +299,7 @@ pub fn start() {
         })
     }
     click("play", play);
-    click("run", || rerun(true));
+
     click("apply", || {
         select("view").set_selected_index(2);
         rerun(true)
@@ -336,7 +311,15 @@ pub fn start() {
     change("view", draw);
     click("check", refresh);
     click("save", save);
-    click("load", saved);
+    click("load", || {
+        hide("archive", true);
+        let _ = el("more").set_attribute("aria-expanded", "false");
+        if el("saves").child_element_count() > 0 {
+            set("saves", "")
+        } else {
+            saved()
+        }
+    });
     on(&el("saves"), "click", |e| {
         if let Some(i) = clicked(&e) {
             restore(i)
@@ -382,7 +365,11 @@ pub fn start() {
             let _ = v.play();
         }
     });
-    on(&win(), "resize", |_| draw());
+    on(&win(), "resize", |_| {
+        if app(|a| a.open) {
+            draw()
+        }
+    });
     timer(280, || {
         if doc().hidden() {
             return;
@@ -398,7 +385,14 @@ pub fn start() {
         }
     });
     timer(60000, || {
-        if !doc().hidden() && app(|a| a.mode && a.active.is_some() && now() - a.last_check >= 900) {
+        if !doc().hidden()
+            && app(|a| {
+                a.open
+                    && a.mode
+                    && now() - a.last_check >= 900
+                    && a.active.as_ref().is_some_and(is_tracked)
+            })
+        {
             refresh()
         }
     });
@@ -407,7 +401,7 @@ pub fn start() {
         let sites = stations(&data);
         if sites.is_empty() {
             set(
-                "status",
+                if app(|a| a.open) { "status" } else { "hint" },
                 "Station catalog unavailable. Reload the page to retry.",
             );
             return;
@@ -422,7 +416,9 @@ pub fn start() {
             a.norm = norm;
             a.ready = true
         });
-        load_case();
+        if app(|a| a.open && a.active.is_none()) {
+            load_case()
+        }
         for (i, k) in ["replay", "live"].iter().enumerate() {
             let rows = get(&format!("data/{k}.json"))
                 .await

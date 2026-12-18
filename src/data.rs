@@ -36,6 +36,59 @@ pub struct Obs {
     pub feels: Option<f64>,
     pub cloud: Option<f64>,
     pub sun: Option<f64>,
+    // Display only. Never infer phase from temperature or accumulated precipitation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weather: Option<Weather>,
+}
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub enum Weather {
+    Rain,
+    Snow,
+    Mixed,
+    Fog,
+}
+
+pub fn weather_code(codes: &str) -> Option<Weather> {
+    let (mut rain, mut snow, mut fog) = (false, false, false);
+    for raw in codes.split_whitespace() {
+        let group = raw.trim_start_matches(['-', '+']);
+        if group.starts_with("VC") || group.starts_with("RE") {
+            continue;
+        }
+        for code in group.as_bytes().chunks_exact(2) {
+            rain |= matches!(code, b"RA" | b"DZ");
+            snow |= matches!(code, b"SN" | b"SG");
+            fog |= matches!(code, b"FG" | b"BR");
+        }
+    }
+    match (rain, snow, fog) {
+        (true, true, _) => Some(Weather::Mixed),
+        (_, true, _) => Some(Weather::Snow),
+        (true, _, _) => Some(Weather::Rain),
+        (_, _, true) => Some(Weather::Fog),
+        _ => None,
+    }
+}
+fn wmo(code: Option<f64>) -> Option<Weather> {
+    match code? as i32 {
+        45 | 48 => Some(Weather::Fog),
+        51 | 53 | 55 | 56 | 57 | 61 | 63 | 65 | 66 | 67 | 80..=82 => Some(Weather::Rain),
+        71 | 73 | 75 | 77 | 85 | 86 => Some(Weather::Snow),
+        _ => None,
+    }
+}
+pub fn annotate_weather(id: &str, data: &mut [Obs], csv: &str) {
+    for row in csv.lines().skip(1) {
+        let mut cells = row.split(',');
+        if cells.next() != Some(id) {
+            continue;
+        }
+        if let (Some(at), Some(code)) = (cells.next().and_then(parse_time), cells.next()) {
+            if let Ok(i) = data.binary_search_by_key(&at, |o| o.at) {
+                data[i].weather = weather_code(code)
+            }
+        }
+    }
 }
 pub fn dt(s: i64) -> OffsetDateTime {
     OffsetDateTime::from_unix_timestamp(s).unwrap()
@@ -58,14 +111,14 @@ pub fn parse_time(s: &str) -> Option<i64> {
 }
 pub fn metar(id: &str, s: &str) -> Vec<Obs> {
     let mut result = Vec::new();
-    if s.lines().next().map(|x| x.trim_end())
-        != Some("station,valid,tmpf,dwpf,relh,drct,sknt,p01i,alti,mslp,feel")
-    {
-        return result;
-    }
+    let columns = match s.lines().next().map(str::trim_end) {
+        Some("station,valid,tmpf,dwpf,relh,drct,sknt,p01i,alti,mslp,feel") => 11,
+        Some("station,valid,tmpf,dwpf,relh,drct,sknt,p01i,alti,mslp,feel,wxcodes") => 12,
+        _ => return result,
+    };
     for line in s.lines().skip(1) {
         let f: Vec<_> = line.split(',').collect();
-        if f.len() != 11 || f[0] != id {
+        if f.len() != columns || f[0] != id {
             continue;
         }
         let n = |i: usize, min: f64, max: f64| {
@@ -86,6 +139,7 @@ pub fn metar(id: &str, s: &str) -> Vec<Obs> {
                 p: n(8, 24., 33.).map(|v| v * 33.86389),
                 mm: n(7, 0., 30.).map(|v| v * 25.4),
                 feels: n(10, -180., 180.).map(c),
+                weather: f.get(11).and_then(|s| weather_code(s)),
                 ..Obs::default()
             })
         }
@@ -101,7 +155,7 @@ pub fn iem(id: &str, start: i64, end: i64) -> String {
 }
 pub fn grid_url(lat: f64, lon: f64, days: u32, model: bool) -> String {
     let model = if model { "&models=gfs_seamless" } else { "" };
-    format!("https://api.open-meteo.com/v1/forecast?latitude={lat:.4}&longitude={lon:.4}&past_days={days}&forecast_days=5&wind_speed_unit=ms&timeformat=unixtime&hourly=temperature_2m,dew_point_2m,relative_humidity_2m,pressure_msl,precipitation,wind_speed_10m,wind_direction_10m,apparent_temperature,cloud_cover,shortwave_radiation{model}")
+    format!("https://api.open-meteo.com/v1/forecast?latitude={lat:.4}&longitude={lon:.4}&past_days={days}&forecast_days=5&wind_speed_unit=ms&timeformat=unixtime&hourly=temperature_2m,dew_point_2m,relative_humidity_2m,pressure_msl,precipitation,wind_speed_10m,wind_direction_10m,apparent_temperature,cloud_cover,shortwave_radiation,weather_code{model}")
 }
 pub fn grid(s: &str) -> Vec<Obs> {
     let Ok(v) = serde_json::from_str::<serde_json::Value>(s) else {
@@ -131,6 +185,7 @@ pub fn grid(s: &str) -> Vec<Obs> {
                 feels: f("apparent_temperature"),
                 cloud: f("cloud_cover"),
                 sun: f("shortwave_radiation"),
+                weather: wmo(f("weather_code")),
             })
         })
         .collect()

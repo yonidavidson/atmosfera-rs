@@ -17,7 +17,7 @@ pub(super) async fn get(url: &str) -> Result<String, String> {
     let r: Response = reply.map_err(|_| err())?.unchecked_into();
     if !r.ok() {
         return Err(format!(
-            "Data provider returned HTTP {}. Try again or select Replay.",
+            "Data provider returned HTTP {}. Try again or choose a replay.",
             r.status()
         ));
     }
@@ -43,18 +43,28 @@ fn sorted(lat: f64, lon: f64) -> Vec<Site> {
 }
 pub(super) fn search() {
     let q = input("town").value().trim().to_owned();
+    if q.trim().chars().count() < 2 {
+        set("places", "Enter at least two characters.");
+        return;
+    }
     if let Some((y, x)) = q.split_once(',') {
         if let (Ok(y), Ok(x)) = (y.trim().parse::<f64>(), x.trim().parse::<f64>()) {
             if (-90.0..=90.).contains(&y) && (-180.0..=180.).contains(&x) {
-                locate(y, x);
+                pick(format!("{y:.3}°, {x:.3}°"), y, x);
                 return;
             }
+            set(
+                "places",
+                "Latitude must be between −90 and 90, longitude between −180 and 180.",
+            );
+            return;
         }
     }
     let ticket = app(|a| {
         a.search += 1;
         a.search
     });
+    hide("pin", true);
     set("places", "Searching…");
     spawn_local(async move {
         let url = format!(
@@ -83,6 +93,12 @@ pub(super) fn search() {
                         .filter(|r| *r != n)
                         .map(|r| format!(", {r}"))
                         .unwrap_or_default();
+                    if list
+                        .iter()
+                        .any(|item: &(String, f64, f64)| km(item.1, item.2, y, x) < 1.)
+                    {
+                        continue;
+                    }
                     list.push((
                         format!("{n}{region} · {}", v["country_code"].as_str().unwrap_or("")),
                         y,
@@ -109,13 +125,14 @@ pub(super) fn search() {
             );
             return;
         }
+        set("hint", "Select a result to start a live forecast.");
         html(
             "places",
             &list
                 .iter()
                 .enumerate()
-                .map(|(i, (name, _, _))| {
-                    format!(r#"<button data-i="{i}">{}</button>"#, escaped(name))
+                .map(|(i, (name, lat, lon))| {
+                    format!(r#"<button data-i="{i}"><span>{}</span><small>{lat:.2}°, {lon:.2}°</small></button>"#, escaped(name))
                 })
                 .collect::<String>(),
         );
@@ -129,10 +146,16 @@ pub(super) fn load_case() {
     let ticket = app(|a| {
         a.generation += 1;
         a.active = None;
+        a.latest = None;
         a.nearby.clear();
         a.generation
     });
     hide("surface", true);
+    hide("weather", true);
+    hide("recovery", true);
+    heading(&app(|a| a.city.0.clone()));
+    set("status", "Loading station catalog…");
+    el("status").set_class_name("loading");
     hide("fieldtools", true);
     set("field", "");
     set("message", "");
@@ -141,7 +164,7 @@ pub(super) fn load_case() {
         return;
     }
     set("status", "Loading reports…");
-    el("status").set_class_name("");
+
     spawn_local(async move {
         let res = prepare(ticket).await;
         if app(|a| a.generation) != ticket {
@@ -149,6 +172,7 @@ pub(super) fn load_case() {
         }
         match res {
             Ok(e) => {
+                el("status").set_class_name("");
                 app(|a| {
                     a.step = a.h;
                     a.last_check = now();
@@ -165,6 +189,7 @@ pub(super) fn load_case() {
             }
             Err(msg) => {
                 set("status", &msg);
+                hide("recovery", false);
                 el("status").set_class_name("error")
             }
         }
@@ -178,21 +203,31 @@ async fn prepare(ticket: u32) -> Result<Experiment, String> {
     } else {
         app(|a| a.city.clone())
     };
-    set("place", &name);
     let cut = if replay {
-        parse_time(&format!("{} 13:00", input("date").value()))
-            .filter(|s| (DEMO - 3 * 86400..=DEMO + 3 * 86400).contains(s))
-            .ok_or("Select July 5–11, 2024.")?
+        if select("date").value() == SNOW_DAY && NETWORK[idx("preset")].0 == "BIRK" {
+            parse_time("2024-01-18 12:00").unwrap()
+        } else {
+            parse_time(&format!("{} 13:00", select("date").value()))
+                .filter(|s| (DEMO - 3 * 86400..=DEMO + 3 * 86400).contains(s))
+                .ok_or("Select July 5–11, 2024.")?
+        }
     } else {
         now()
     };
-    let modeled = !replay && idx("provider") == 1;
+    let modeled = !replay && app(|a| a.modeled);
     let mut neighbors = vec![];
     let mut neighbor_ids = vec![];
     let (site, raw) = if replay {
         let id = NETWORK[idx("preset")].0;
         let site = site_by_id(id);
-        let rows = metar(id, &get(&format!("data/{id}.csv")).await?);
+        let winter = select("date").value() == SNOW_DAY;
+        let file = if winter { "BIRK-winter" } else { id };
+        let mut rows = metar(id, &get(&format!("data/{file}.csv")).await?);
+        if !winter {
+            if let Ok(codes) = get("data/weather.csv").await {
+                annotate_weather(id, &mut rows, &codes)
+            }
+        }
         if id == "JFK" {
             for k in ["LGA", "EWR"] {
                 let data = metar(k, &get(&format!("data/{k}.csv")).await?);
@@ -217,31 +252,25 @@ async fn prepare(ticket: u32) -> Result<Experiment, String> {
             grid(&s),
         )
     } else {
-        let mut found = None;
-        let candidates = sorted(lat, lon);
-        for candidate in candidates.into_iter().take(3) {
-            if app(|a| a.generation) != ticket {
-                return Err("Cancelled".into());
-            }
-            set(
-                "status",
-                &format!("Checking recent reports from {}…", candidate.0),
-            );
-            if let Ok(raw) = get(&iem(&candidate.0, cut - 8 * 86400, cut)).await {
-                let rows = metar(&candidate.0, &raw);
-                if rows
-                    .iter()
-                    .filter(|o| o.at <= cut && o.at > cut - 7 * 86400)
-                    .count()
-                    >= 24
-                    && rows.iter().any(|o| o.at <= cut && cut - o.at <= 10800)
-                {
-                    found = Some((candidate, rows));
-                    break;
-                }
-            }
+        let candidates: Vec<_> = sorted(lat, lon).into_iter().take(3).collect();
+        if candidates.is_empty() {
+            return Err("No airport in the station catalog within 90 km. Select Local model grid for estimates at this point.".into());
         }
-        found.ok_or("No fresh station series found among the three nearest stations within 90 km. Choose Model grid for an explicitly modeled experiment.")?
+        let ids = candidates
+            .iter()
+            .map(|s| s.0.as_str())
+            .collect::<Vec<_>>()
+            .join("&station=");
+        set("status", "Checking nearby airport reports…");
+        let text = get(&station_url(&ids, cut - 8 * 86400, cut)).await?;
+        if app(|a| a.generation) != ticket {
+            return Err("Cancelled".into());
+        }
+        candidates.into_iter().find_map(|site|{
+            let rows=metar(&site.0,&text);
+            let fresh=rows.iter().any(|o|o.at<=cut && cut-o.at<=10800);
+            (fresh && rows.iter().filter(|o|o.at<=cut && o.at>cut-7*86400).count()>=24).then_some((site,rows))
+        }).ok_or("No recent series at the nearest airports. Select Local model grid for estimates at this point.")?
     };
     let history: Vec<_> = raw.iter().copied().filter(|o| o.at <= cut).collect();
     if !modeled && !replay {
@@ -321,8 +350,11 @@ async fn prepare(ticket: u32) -> Result<Experiment, String> {
     }
     Ok(e)
 }
+pub(super) fn station_url(id: &str, start: i64, end: i64) -> String {
+    iem(id, start, end).replace("&data=feel&", "&data=feel&data=wxcodes&")
+}
 pub(super) fn refresh() {
-    let Some((ticket, url, cut)) = app(|a| {
+    let Some((ticket, url, cut, recent)) = app(|a| {
         let e = a.active.as_ref()?;
         if e.replay {
             return None;
@@ -334,9 +366,11 @@ pub(super) fn refresh() {
             if e.modeled {
                 grid_url(e.lat, e.lon, 8, false)
             } else {
-                iem(&e.site.0, e.cut, cut.min(e.cut + 4 * 86400))
+                station_url(&e.site.0, e.cut, cut.min(e.cut + 4 * 86400))
             },
             cut,
+            (!e.modeled && cut > e.cut + 4 * 86400)
+                .then(|| station_url(&e.site.0, cut - 86400, cut)),
         ))
     }) else {
         return;
@@ -344,6 +378,14 @@ pub(super) fn refresh() {
     set("message", "Checking subsequent reports…");
     spawn_local(async move {
         let r = get(&url).await;
+        let recent = if let Some(next) = recent {
+            if ticket != app(|a| a.generation) {
+                return;
+            }
+            get(&next).await.ok()
+        } else {
+            None
+        };
         if ticket != app(|a| a.generation) {
             return;
         }
@@ -356,15 +398,42 @@ pub(super) fn refresh() {
         };
         app(|a| {
             if let Some(e) = a.active.as_mut() {
-                let data = if e.modeled {
+                let mut data = if e.modeled {
                     grid(&raw)
                 } else {
                     metar(&e.site.0, &raw)
                 };
+                if let Some(now) = recent {
+                    data.extend(metar(&e.site.0, &now));
+                }
+                if data.is_empty() {
+                    set(
+                        "message",
+                        "No usable data returned. Your saved forecast is unchanged.",
+                    );
+                    return;
+                }
+                a.latest = data
+                    .iter()
+                    .filter(|o| o.at <= cut && o.at > e.run.initial.at)
+                    .next_back()
+                    .copied()
+                    .or(a.latest);
                 e.extend(&data, cut);
-                set("message",&format!("Checked at {} UTC · {} eligible later values. Save again to keep these matches.",stamp(cut),e.observed.len()))
+                set(
+                    "message",
+                    &format!(
+                        "Checked at {} UTC · {} eligible matches.",
+                        stamp(cut),
+                        e.observed.len()
+                    ),
+                );
+                if is_tracked(e) {
+                    update_matches(e);
+                }
             }
         });
+        details();
         draw()
     })
 }
@@ -372,37 +441,99 @@ const KEY: &str = "atmosfera.v2";
 fn store() -> Option<web_sys::Storage> {
     win().local_storage().ok().flatten()
 }
-fn records() -> Vec<Experiment> {
+pub(super) fn records() -> Vec<Experiment> {
     store()
         .and_then(|s| s.get_item(KEY).ok().flatten())
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default()
 }
-pub(super) fn save() {
+const FOLLOW: &str = "atmosfera.tracking";
+fn identity(e: &Experiment) -> String {
+    format!(
+        "{}|{}|{}|{}|{}|{}|{:?}",
+        e.site.0, e.lat, e.lon, e.cut, e.issued, e.replay, e.run.params
+    )
+}
+pub(super) fn is_tracked(e: &Experiment) -> bool {
+    !e.replay
+        && store()
+            .and_then(|s| s.get_item(FOLLOW).ok().flatten())
+            .is_some_and(|id| id == identity(e))
+}
+pub(super) fn tracked_position() -> Option<usize> {
+    records().iter().position(is_tracked)
+}
+fn write_records(v: &[Experiment]) -> bool {
+    store().is_some_and(|s| s.set_item(KEY, &serde_json::to_string(v).unwrap()).is_ok())
+}
+pub(super) fn update_matches(e: &Experiment) {
     let mut v = records();
+    if let Some(old) = v.iter_mut().find(|r| identity(r) == identity(e)) {
+        old.extend(&e.observed, now());
+        old.horizon = e.horizon;
+        if !write_records(&v) {
+            set(
+                "message",
+                "Storage is full. Export JSON to keep the latest matches.",
+            )
+        }
+    }
+}
+pub(super) fn save() {
     let Some(e) = app(|a| a.active.clone()) else {
         return;
     };
-    if v.len() >= 14 {
+    if is_tracked(&e) {
+        if store().is_some_and(|s| s.remove_item(FOLLOW).is_ok()) {
+            set(
+                "message",
+                "Tracking stopped. The original forecast is still in Saved runs.",
+            );
+            details()
+        }
+        return;
+    }
+    let mut v = records();
+    let replacing = v.iter().any(is_tracked);
+    let id = identity(&e);
+    if let Some(old) = v.iter_mut().find(|r| identity(r) == id) {
+        old.horizon = e.horizon;
+        old.extend(&e.observed, now());
+    } else {
+        if v.len() >= 14 {
+            set(
+                "message",
+                "Storage limit reached. Remove an old saved run or export JSON.",
+            );
+            return;
+        }
+        v.insert(0, e.clone());
+    }
+    if !write_records(&v) {
         set(
             "message",
-            "Storage limit reached. Export your runs or remove a saved one.",
+            "Browser storage unavailable. Export JSON to keep a copy.",
         );
         return;
     }
-    v.insert(0, e);
-    if store().is_some_and(|s| s.set_item(KEY, &serde_json::to_string(&v).unwrap()).is_ok()) {
+    if e.replay {
+        set("message", "Replay saved in this browser.")
+    } else if store().is_some_and(|s| s.set_item(FOLLOW, &id).is_ok()) {
         set(
             "message",
-            "Saved in this browser. Use JSON to retain a separate copy.",
-        );
-        set("saves", "")
+            if replacing {
+                "Your previous forecast is in Saved runs."
+            } else {
+                ""
+            },
+        )
     } else {
         set(
             "message",
-            "Browser storage unavailable. Export a JSON copy.",
+            "Saved locally. Automatic resume was unavailable.",
         )
     }
+    details()
 }
 pub(super) fn saved() {
     let v = records();
@@ -410,7 +541,7 @@ pub(super) fn saved() {
         set("saves", "No experiments saved here yet.");
         return;
     }
-    html("saves",&v.iter().enumerate().map(|(i,e)|format!(r#"<button data-i="{i}">{} · {} UTC</button><button data-i="{}" aria-label="Delete run {}">Remove</button>"#,escaped(&e.name),stamp(e.run.initial.at),i+100,i+1)).collect::<String>())
+    html("saves",&v.iter().enumerate().map(|(i,e)|format!(r#"<div><button data-i="{i}"><span>{}</span><small>{} · {} UTC</small></button><button data-i="{}" aria-label="Delete run {}">Remove</button></div>"#,escaped(&e.name),if e.replay{"Replay"}else if is_tracked(e){"Tracking"}else if e.modeled{"Grid"}else{"Station"},stamp(e.run.initial.at),i+100,i+1)).collect::<String>())
 }
 pub(super) fn restore(i: usize) {
     let mut v = records();
@@ -420,7 +551,12 @@ pub(super) fn restore(i: usize) {
                 .confirm_with_message("Remove this local copy?")
                 .unwrap_or(false)
         {
-            v.remove(i - 100);
+            let removed = v.remove(i - 100);
+            if is_tracked(&removed) {
+                if let Some(s) = store() {
+                    let _ = s.remove_item(FOLLOW);
+                }
+            }
             if let Some(s) = store() {
                 let _ = s.set_item(KEY, &serde_json::to_string(&v).unwrap());
             }
@@ -433,8 +569,10 @@ pub(super) fn restore(i: usize) {
     stop_field();
     hide("fieldtools", true);
     sliders(e.run.params);
+    let live = !e.replay;
+    select("view").set_selected_index(0);
     earth::select(e.lat, e.lon);
-    select("provider").set_selected_index(e.modeled as i32);
+    app(|a| a.modeled = e.modeled);
     if e.replay {
         select("preset").set_selected_index(
             NETWORK
@@ -442,7 +580,7 @@ pub(super) fn restore(i: usize) {
                 .position(|n| n.0 == e.site.0)
                 .unwrap_or_default() as i32,
         );
-        input("date").set_value(&stamp(e.cut)[..10])
+        select("date").set_value(&stamp(e.cut)[..10])
     }
     app(|a| {
         a.city = (e.name.clone(), e.lat, e.lon);
@@ -450,16 +588,21 @@ pub(super) fn restore(i: usize) {
         a.h = e.horizon;
         a.generation += 1;
         a.step = a.h;
+        a.latest = None;
         a.active = Some(e);
         a.nearby.clear()
     });
     set("field", "");
     set("saves", "");
     set("message", "Restored the original run.");
-    controls();
+    show_lab();
+    el("status").set_class_name("");
+    hide("surface", false);
     details();
     draw();
-    el("lab").scroll_into_view()
+    if live {
+        refresh()
+    }
 }
 pub(super) fn export(ext: &str) {
     let Some((name, s)) = app(|a| {

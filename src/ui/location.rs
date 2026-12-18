@@ -1,0 +1,251 @@
+//! One entry point for city, globe and archive selections.
+use super::*;
+
+pub(super) const SNOW_DAY: &str = "2024-01-18";
+
+const DEMOS: [(&str, usize, &str); 4] = [
+    ("rain", 3, "2024-07-07"),
+    ("snow", 4, SNOW_DAY),
+    ("heat", 7, "2024-07-08"),
+    ("jfk", 0, "2024-07-08"),
+];
+fn route() -> &'static str {
+    if !app(|a| a.mode) {
+        for (name, station, date) in DEMOS {
+            if idx("preset") == station && select("date").value() == date {
+                return name;
+            }
+        }
+    }
+    "lab"
+}
+fn menu(open: bool) {
+    let _ = el("menu").set_attribute("aria-expanded", if open { "true" } else { "false" });
+    let _ = el("links").class_list().toggle_with_force("expanded", open);
+    set("menu", if open { "Close" } else { "Menu" });
+}
+fn clear_query() {
+    app(|a| {
+        a.search += 1;
+        a.results.clear();
+        a.pin = None
+    });
+    html("places", "");
+    hide("pin", true);
+    set(
+        "hint",
+        "Choose a city for a live forecast, or tap the globe.",
+    );
+}
+pub(super) fn show_picker() {
+    stop();
+    stop_field();
+    let resume = app(|a| {
+        a.generation += 1;
+        a.evolve = false;
+        a.open = false;
+        a.active.is_some()
+    });
+    set("evolve", "Play paths");
+    clear_query();
+    input("town").set_value("");
+    hide("archive", true);
+    let _ = el("more").set_attribute("aria-expanded", "false");
+    hide("chooser", false);
+    hide("lab", true);
+    hide("resume", !resume);
+    hide("load", records().is_empty());
+    set("saves", "");
+    hide("weather", true);
+    earth::wake();
+    if !win().location().hash().unwrap_or_default().is_empty() {
+        let _ = win().location().set_hash("home");
+    }
+    win().scroll_to_with_x_and_y(0., 0.);
+}
+pub(super) fn show_lab() {
+    clear_query();
+    let _ = input("town").blur();
+    app(|a| a.open = true);
+    hide("chooser", true);
+    hide("lab", false);
+    hide("recovery", true);
+    controls();
+    menu(false);
+    let _ = win().location().set_hash(route());
+    win().scroll_to_with_x_and_y(0., 0.);
+}
+fn launch(name: String, lat: f64, lon: f64, live: bool) {
+    app(|a| {
+        a.city = (name, lat, lon);
+        a.mode = live;
+        a.modeled = false;
+        a.latest = None;
+    });
+    earth::select(lat, lon);
+    select("view").set_selected_index(0);
+    sliders(Params::default());
+    for key in ["inputs", "analysis", "sensitivity", "ideal", "regional"] {
+        let _ = el(key).remove_attribute("open");
+    }
+    show_lab();
+    load_case();
+}
+pub(super) fn pick(name: String, lat: f64, lon: f64) {
+    launch(name, lat, lon, true);
+}
+fn open_replay(station: usize, date: &str) {
+    let (_, name, lat, lon) = NETWORK[station];
+    select("preset").set_selected_index(station as i32);
+    select("date").set_value(date);
+    launch(name.into(), lat, lon, false);
+}
+pub(super) fn point(lat: f64, lon: f64) {
+    clear_query();
+    input("town").set_value("");
+    app(|a| a.pin = Some((lat, lon)));
+    earth::select(lat, lon);
+    set("coordinates", &format!("{lat:.3}°, {lon:.3}°"));
+    set(
+        "hint",
+        "Globe selection · Check the coordinates before loading.",
+    );
+    hide("pin", false);
+    let rect = el("pin").get_bounding_client_rect();
+    if rect.top() < 0. || rect.bottom() > doc().document_element().unwrap().client_height() as f64 {
+        el("pin").scroll_into_view_with_bool(rect.top() < 0.);
+    }
+}
+pub(super) fn bind() {
+    html(
+        "date",
+        &(5..=11)
+            .map(|d| format!(r#"<option value="2024-07-{d:02}">July {d}</option>"#))
+            .collect::<String>(),
+    );
+    select("date").set_selected_index(3);
+    let option = doc().create_element("option").unwrap();
+    option.set_text_content(Some("January 18"));
+    let _ = option.set_attribute("value", SNOW_DAY);
+    let _ = option.set_attribute("hidden", "");
+    let _ = el("date").append_child(&option);
+    click("more", || {
+        let open = el("archive").has_attribute("hidden");
+        if select("date").value() == SNOW_DAY {
+            select("date").set_selected_index(3)
+        }
+        hide("archive", !open);
+        let _ = el("more").set_attribute("aria-expanded", if open { "true" } else { "false" });
+        set("saves", "");
+    });
+    click("replay", || {
+        open_replay(idx("preset"), &select("date").value())
+    });
+    for (key, index, day) in DEMOS.into_iter().take(3) {
+        click(&format!("try-{key}"), move || open_replay(index, day));
+    }
+    click("confirmPin", || {
+        if let Some((y, x)) = app(|a| a.pin) {
+            pick(format!("{y:.3}°, {x:.3}°"), y, x)
+        }
+    });
+    click("change", show_picker);
+    click("resume", || {
+        show_lab();
+        details();
+        draw()
+    });
+    click("retry", load_case);
+    click("fresh", load_case);
+    for (id, modeled) in [("station", false), ("grid", true)] {
+        click(id, move || {
+            if app(|a| a.modeled != modeled) {
+                app(|a| a.modeled = modeled);
+                load_case()
+            }
+        })
+    }
+    click("menu", || {
+        menu(el("menu").get_attribute("aria-expanded").as_deref() != Some("true"))
+    });
+    on(&el("links"), "click", |_| menu(false));
+    click("homeLink", show_picker);
+    click("networkLink", || {
+        let _ = el("network").set_attribute("open", "");
+    });
+    on(&win(), "hashchange", |_| {
+        let hash = win().location().hash().unwrap_or_default();
+        if (hash.is_empty() || hash == "#home") && app(|a| a.open) {
+            show_picker()
+        }
+        if hash == "#results" {
+            let _ = el("network").set_attribute("open", "");
+        }
+        let target = hash.trim_start_matches('#');
+        if let Some((_, index, day)) = DEMOS.into_iter().find(|d| d.0 == target) {
+            if !app(|a| a.open) || target != route() {
+                open_replay(index, day)
+            }
+        } else if hash == "#lab" && app(|a| !a.open && a.active.is_some()) {
+            show_lab();
+            details();
+            draw()
+        }
+    });
+    on(&el("town"), "input", |_| {
+        clear_query();
+        let q = input("town").value();
+        if q.trim().chars().count() < 2 || q.contains(',') {
+            return;
+        }
+        let ticket = app(|a| a.search);
+        let c = Closure::once_into_js(move || {
+            if app(|a| a.search) == ticket {
+                search();
+            }
+        });
+        let _ = win().set_timeout_with_callback_and_timeout_and_arguments_0(c.unchecked_ref(), 360);
+    });
+    on(&el("search"), "submit", |e| {
+        e.prevent_default();
+        search();
+    });
+    on(&el("places"), "click", |e| {
+        if let Some(i) = clicked(&e) {
+            if let Some((n, y, x)) = app(|a| a.results.get(i).cloned()) {
+                pick(n, y, x)
+            }
+        }
+    });
+    on(&el("town"), "keydown", |e| {
+        let key = js_sys::Reflect::get(&e, &"key".into())
+            .ok()
+            .and_then(|k| k.as_string());
+        if key.as_deref() == Some("Escape") {
+            clear_query()
+        }
+        if key.as_deref() == Some("ArrowDown") {
+            if let Some(item) = el("places").first_element_child() {
+                e.prevent_default();
+                let _ = item.unchecked_into::<web_sys::HtmlElement>().focus();
+            }
+        }
+    });
+}
+pub(super) fn initial() {
+    hide("load", records().is_empty());
+    let hash = win().location().hash().unwrap_or_default();
+    if hash == "#results" {
+        let _ = el("network").set_attribute("open", "");
+    }
+    if let Some((_, index, day)) = DEMOS
+        .into_iter()
+        .find(|d| d.0 == hash.trim_start_matches('#'))
+    {
+        open_replay(index, day)
+    } else if hash.is_empty() || hash == "#lab" {
+        if let Some(i) = tracked_position() {
+            restore(i)
+        }
+    }
+}

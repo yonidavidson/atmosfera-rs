@@ -1,5 +1,12 @@
 # Changes
 
+## Unreleased
+
+- Replaced the separate start and results controls with a single place picker and a compact forecast summary for phones.
+- Added explicit globe confirmation, station and grid selection, tracking on this device and linked replays for London, Reykjavík, Dubai and JFK.
+- Added temperature-sensitive screen edges and optional rain, snow or mist based on the displayed weather code. Included January airport observations for Reykjavík and matched July weather codes without changing the original predictions.
+- Moved station comparisons behind an expandable section and adapted tables, charts and controls to narrow screens.
+
 ## 0.1.0 · 2026-12-17
 
 - Introduced the native and WebAssembly surface forecast engine, 17-member sensitivity experiment and paired verification.

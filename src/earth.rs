@@ -201,7 +201,7 @@ fn ribbons(count: usize) -> Vec<Ribbon> {
 }
 
 #[cfg(target_arch = "wasm32")]
-pub use client::{select, start};
+pub(crate) use client::{select, start, wake};
 #[cfg(target_arch = "wasm32")]
 mod client {
     use super::*;
@@ -304,7 +304,7 @@ mod client {
         pixels: Vec<u8>,
         wind: Vec<Ribbon>,
         view: View,
-        pin: Vector,
+        pin: Option<Vector>,
         fingers: Vec<Finger>,
         anchor: (f32, f32),
         moved: bool,
@@ -427,7 +427,9 @@ mod client {
                     self.time,
                     self.scale,
                 );
-                marker(&self.output, &cam, self.pin, self.time, self.scale);
+                if let Some(pin) = self.pin {
+                    marker(&self.output, &cam, pin, self.time, self.scale);
+                }
                 if elapsed() - t > 10. {
                     self.budget = (self.budget * 3 / 4).max(64);
                 }
@@ -522,7 +524,7 @@ mod client {
     }
 
     // Browser listeners schedule at most one frame, including while dragging.
-    fn wake() {
+    pub(crate) fn wake() {
         let request = GLOBE.with_borrow_mut(|state| {
             state
                 .as_mut()
@@ -638,7 +640,7 @@ mod client {
             pixels: vec![],
             wind: ribbons(budget),
             view: initial(),
-            pin: point(40.6413_f32.to_radians(), -73.7781_f32.to_radians()),
+            pin: None,
             fingers: vec![],
             anchor: (0., 0.),
             moved: false,
@@ -716,7 +718,7 @@ mod client {
         change(|p| {
             p.view.lat = lat.clamp(-90., 90.).to_radians() as f32;
             p.view.lon = ((lon + 180.).rem_euclid(360.) - 180.).to_radians() as f32;
-            p.pin = point(p.view.lat, p.view.lon);
+            p.pin = Some(point(p.view.lat, p.view.lon));
             p.dirty = true;
         });
     }

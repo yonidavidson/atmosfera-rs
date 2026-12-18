@@ -21,16 +21,19 @@ A thermometer at Kennedy Airport read **29.44°C** on July 8, 2024. How close co
 
 The simplest daily pattern won this replay. All 24 subsequent reports fell outside our 17-trajectory sensitivity envelope. Those paths measured the effect of small changes to four inputs. They missed uncertainty from later changes in the weather and limitations of the model itself. This is one retrospective case, with no claim of general forecast skill.
 
-![Interactive forecast, station verification and persistence at JFK](docs/atmosfera-chart.jpg)
+![Version 0.1.0 interactive forecast, station verification and persistence at JFK](docs/atmosfera-chart.jpg)
 
 ## Try it
 
-1. Open **Replay** and run the default New York case. Scrub to hour 11 to see the model run 3.08°C too warm.
-2. Choose **Compare 17 paths**. Increase the initial temperature error or change the memory time. See which differences persist. The separate Lorenz plot shows how sensitivity develops in a chaotic system.
-3. Search for a city, enter latitude and longitude or tap the globe. The laboratory looks for recent regular METARs within 90 km. Check the station identity, time and distance. For areas without suitable reports, select **Model grid** explicitly.
-4. Save a live forecast before changing its settings. Check later with the saved copy or leave the page visible for periodic updates. Download CSV for the selected horizon or JSON for the full experiment.
+1. [Choose a location](https://yonidavidson.github.io/atmosfera-rs/#home). Search for a city, enter latitude and longitude, or tap the globe and confirm the point. Check the station name, distance and UTC time. **Local model grid** uses an Open-Meteo estimate near your coordinates.
+2. Select a forecast length. **Save & track** pins one live run on this device. A visible, tracked forecast checks for reports every 15 minutes. Reopen the laboratory to resume it. **Change place → Saved runs** holds earlier forecasts.
+3. For an immediate comparison, replay [London rain](https://yonidavidson.github.io/atmosfera-rs/#rain), [Reykjavík snow](https://yonidavidson.github.io/atmosfera-rs/#snow) or [Dubai heat](https://yonidavidson.github.io/atmosfera-rs/#heat). The frame reflects the summary temperature and reported weather code. **Atmosphere** switches the effect off.
+4. [Repeat the film’s JFK experiment](https://yonidavidson.github.io/atmosfera-rs/#jfk). Scrub to hour 11 to see the model run 3.08°C too warm. Open **Butterfly effect** and change a starting error. Choose **Compare 17 paths** to inspect the spread. The separate Lorenz plot shows sensitivity in a chaotic system.
+5. Export CSV for the selected horizon or JSON for the full experiment.
 
 The laboratory runs entirely in Rust compiled to WebAssembly, with HTML, CSS and the generated wasm-bindgen loader. It works without WebGPU, threads, an application backend or API keys. The network supplies weather data. The forecast runs locally. Saved records are scoped to the current browser and website origin.
+
+Original v0.1.0 interface
 
 <img src="docs/atmosfera-mobile.jpg" width="300" alt="Mobile laboratory home"> <img src="docs/atmosfera-ensemble.jpg" width="300" alt="The 17-member sensitivity envelope on a phone viewport">
 
