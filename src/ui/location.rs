@@ -9,7 +9,7 @@ const DEMOS: [(&str, usize, &str); 4] = [
     ("heat", 7, "2024-07-08"),
     ("jfk", 0, "2024-07-08"),
 ];
-fn route() -> &'static str {
+pub(super) fn route() -> &'static str {
     if !app(|a| a.mode) {
         for (name, station, date) in DEMOS {
             if idx("preset") == station && select("date").value() == date {
@@ -19,12 +19,6 @@ fn route() -> &'static str {
     }
     "lab"
 }
-fn menu(open: bool) {
-    let _ = el("menu").set_attribute("aria-expanded", if open { "true" } else { "false" });
-    let _ = el("links").class_list().toggle_with_force("expanded", open);
-    set("menu", if open { "Close" } else { "Menu" });
-}
-const DEFAULT_HINT: &str = "Choose a place to start. Replays show results immediately.";
 
 fn locating(busy: bool) {
     let button = el("locate");
@@ -116,9 +110,12 @@ pub(super) fn clear_query() {
     });
     html("places", "");
     hide("pin", true);
-    set("hint", DEFAULT_HINT);
+    set("hint", "");
 }
 pub(super) fn show_picker() {
+    picker_at("home");
+}
+fn picker_at(target: &str) {
     stop();
     stop_field();
     let resume = app(|a| {
@@ -138,9 +135,9 @@ pub(super) fn show_picker() {
     hide("load", records().is_empty());
     set("saves", "");
     hide("weather", true);
-    earth::wake();
+    navigation::update(target);
     if !win().location().hash().unwrap_or_default().is_empty() {
-        let _ = win().location().set_hash("home");
+        let _ = win().location().set_hash(target);
     }
     win().scroll_to_with_x_and_y(0., 0.);
 }
@@ -152,7 +149,7 @@ pub(super) fn show_lab() {
     hide("lab", false);
     hide("recovery", true);
     controls();
-    menu(false);
+    navigation::update(route());
     let _ = win().location().set_hash(route());
     win().scroll_to_with_x_and_y(0., 0.);
 }
@@ -200,11 +197,15 @@ pub(super) fn point(lat: f64, lon: f64) {
     );
     hide("pin", false);
     let rect = el("pin").get_bounding_client_rect();
-    if rect.top() < 0. || rect.bottom() > doc().document_element().unwrap().client_height() as f64 {
+    let inset = el("startTabs").get_bounding_client_rect().height();
+    if rect.top() < 0.
+        || rect.bottom() + inset > doc().document_element().unwrap().client_height() as f64
+    {
         el("pin").scroll_into_view_with_bool(rect.top() < 0.);
     }
 }
 pub(super) fn bind() {
+    navigation::bind();
     click("locate", locate_once);
     html(
         "date",
@@ -227,6 +228,9 @@ pub(super) fn bind() {
         hide("archive", !open);
         let _ = el("more").set_attribute("aria-expanded", if open { "true" } else { "false" });
         set("saves", "");
+        if open {
+            el("archive").scroll_into_view_with_bool(false);
+        }
     });
     click("replay", || {
         open_replay(idx("preset"), &select("date").value())
@@ -255,35 +259,40 @@ pub(super) fn bind() {
             }
         })
     }
-    click("menu", || {
-        menu(el("menu").get_attribute("aria-expanded").as_deref() != Some("true"))
-    });
-    on(&el("links"), "click", |_| menu(false));
     click("homeLink", show_picker);
     click("networkLink", || {
         let _ = el("network").set_attribute("open", "");
     });
     on(&win(), "hashchange", |_| {
         let hash = win().location().hash().unwrap_or_default();
-        if (hash.is_empty() || hash == "#home") && app(|a| a.open) {
-            show_picker()
+        let target = hash.trim_start_matches('#');
+        if matches!(target, "" | "home" | "globe") {
+            picker_at(if target == "globe" { "globe" } else { "home" });
+            return;
         }
-        if hash == "#results" {
+        if target == "results" {
             let _ = el("network").set_attribute("open", "");
         }
-        if hash == "#film" || hash == "#results" {
-            clear_query()
+        if matches!(target, "film" | "results" | "about") {
+            clear_query();
         }
-        let target = hash.trim_start_matches('#');
         if let Some((_, index, day)) = DEMOS.into_iter().find(|d| d.0 == target) {
-            if !app(|a| a.open) || target != route() {
-                open_replay(index, day)
+            if target != route() || !app(|a| a.open || a.active.is_some()) {
+                open_replay(index, day);
+                return;
             }
-        } else if hash == "#lab" && app(|a| !a.open && a.active.is_some()) {
-            show_lab();
-            details();
-            draw()
         }
+        if (matches!(target, "lab" | "plot" | "tune" | "info") || target == route())
+            && app(|a| !a.open && a.active.is_some())
+        {
+            app(|a| a.open = true);
+            hide("chooser", true);
+            hide("lab", false);
+            controls();
+            details();
+            draw();
+        }
+        navigation::update(target);
     });
     on(&el("town"), "input", |_| {
         clear_query();
@@ -316,7 +325,7 @@ pub(super) fn bind() {
             .ok()
             .and_then(|k| k.as_string());
         if key.as_deref() == Some("Escape") {
-            clear_query()
+            navigation::cancel_search()
         }
         if key.as_deref() == Some("ArrowDown") {
             if let Some(item) = el("places").first_element_child() {
@@ -329,6 +338,7 @@ pub(super) fn bind() {
 pub(super) fn initial() {
     hide("load", records().is_empty());
     let hash = win().location().hash().unwrap_or_default();
+    navigation::update(hash.trim_start_matches('#'));
     if hash == "#results" {
         let _ = el("network").set_attribute("open", "");
     }

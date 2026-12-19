@@ -138,6 +138,7 @@ pub(super) fn details() {
             },
         );
         guide::verdict(e, &s, a.h, is_saved);
+        temperature_strip(e, a.h);
         guide::explain(e, a.h);
         let mut s = String::new();
         for (name, v) in [
@@ -220,6 +221,45 @@ pub(super) fn details() {
         input("time").set_max(&a.h.to_string());
     })
 }
+/// A small phone preview uses the same hourly samples as the full plot.
+/// Put each available report on the chart separately, never across a gap.
+fn temperature_strip(e: &Experiment, hours: usize) {
+    let points = &e.run.points[..=hours];
+    let reports: Vec<_> = (1..=hours)
+        .filter_map(|i| matches(e, i).map(|o| (i, o.t)))
+        .collect();
+    let temperatures = points
+        .iter()
+        .map(|p| p.t)
+        .chain(reports.iter().map(|p| p.1));
+    let low = temperatures.clone().fold(f64::INFINITY, f64::min).floor() - 1.;
+    let high = temperatures.fold(f64::NEG_INFINITY, f64::max).ceil() + 1.;
+    let x = |i| 2. + 276. * i as f64 / hours as f64;
+    let y = |t| 58. - 56. * (t - low) / (high - low);
+    let label = if e.modeled { "Grid" } else { "Measured" };
+    let mut content = format!(r#"<span class="key"><span style="--k:{CYAN}">Forecast</span>"#);
+    if !reports.is_empty() {
+        content += &format!(r#"<span style="--k:{GOLD}">{label}</span>"#);
+    }
+    content += &format!(
+        r#"<b>+{hours} h →</b></span><span class="trace"><span><small>{high:.0}°</small><small>{low:.0}°</small></span>
+        <svg aria-hidden="true" viewBox="0 0 280 60" preserveAspectRatio="none"><polyline stroke="{CYAN}" stroke-width="2" fill="none" stroke-linejoin="round" vector-effect="non-scaling-stroke" points=""#
+    );
+    for (i, p) in points.iter().enumerate() {
+        content += &format!("{:.1},{:.1} ", x(i), y(p.t));
+    }
+    content += r#""/>"#;
+    for (i, t) in reports {
+        content += &format!(
+            r#"<circle cx="{:.1}" cy="{:.1}" r="2" fill="{GOLD}"/>"#,
+            x(i),
+            y(t)
+        );
+    }
+    content += "</svg></span>";
+    html("trend", &content);
+}
+
 fn matches(e: &Experiment, h: usize) -> Option<Obs> {
     if h == 0 {
         Some(e.run.initial)
@@ -300,7 +340,12 @@ pub(super) fn draw() {
                 .collect::<String>(),
         );
         let width = el("graph").get_bounding_client_rect().width().max(230.);
-        let height = if width > 700. { 340. } else { 257. };
+        let height = if navigation::compact() {
+            let available = doc().document_element().unwrap().client_height() as f64;
+            (available * 0.32).clamp(165., 300.)
+        } else {
+            340.
+        };
         let obs: Vec<_> = (0..=h).map(|i| pair(e, i, k)).collect();
         let points = &e.run.points[..=h];
         let mut values: Vec<_> = obs.iter().flat_map(|(a, b)| [*a, *b]).flatten().collect();

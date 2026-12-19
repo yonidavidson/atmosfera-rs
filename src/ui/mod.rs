@@ -9,6 +9,7 @@ mod atmosphere;
 mod guide;
 mod io;
 mod location;
+mod navigation;
 use location::*;
 mod render;
 use io::*;
@@ -238,8 +239,13 @@ fn rerun(start: bool) {
                 "New settings created a new forecast. Save it to track this version.",
             )
         }
-        play();
-        el("plot").scroll_into_view()
+        if navigation::compact() {
+            let _ = win().location().set_hash("plot");
+            navigation::update("plot");
+        } else {
+            el("plot").scroll_into_view();
+        }
+        play()
     }
 }
 #[wasm_bindgen(start)]
@@ -303,12 +309,18 @@ pub fn start() {
             if ev == "pointermove" && p.buttons() == 0 {
                 return;
             }
+            // The SVG is regenerated on each frame. Keep the pointer on
+            // its stable parent so a touch drag survives the redraw.
+            if ev == "pointerdown" {
+                let _ = el("graph").set_pointer_capture(p.pointer_id());
+            }
             let r = el("graph").get_bounding_client_rect();
             let x = (p.client_x() as f64 - r.left() - 43.) / (r.width() - 58.);
             inspect(app(|a| (x.clamp(0., 1.) * a.h as f64).round() as usize))
         })
     }
     click("play", play);
+    click("trend", || select("view").set_selected_index(0));
 
     click("apply", || {
         select("view").set_selected_index(2);
@@ -328,7 +340,8 @@ pub fn start() {
         if el("saves").child_element_count() > 0 {
             set("saves", "")
         } else {
-            saved()
+            saved();
+            el("saves").scroll_into_view();
         }
     });
     on(&el("saves"), "click", |e| {

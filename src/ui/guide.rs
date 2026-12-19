@@ -44,14 +44,13 @@ pub(super) fn explain(e: &Experiment, h: usize) {
         "This run has no wind transport correction."
     };
     let p = &e.run.points[h];
-    set(
-        "howTitle",
-        &format!(
-            "Why {:.1}°C in {h} {}?",
-            p.t,
-            if h == 1 { "hour" } else { "hours" }
-        ),
+    let title = format!(
+        "Why {:.1}°C in {h} {}?",
+        p.t,
+        if h == 1 { "hour" } else { "hours" }
     );
+    set("howTitle", &title);
+    set("whyLink", &title);
     let tendency = if parts.retained.abs() < 0.005 {
         "The starting temperature makes little difference at this hour."
     } else if parts.retained > 0. {
@@ -91,7 +90,7 @@ fn comparison(pair: Pair, name: &str) -> String {
         } else {
             "did worse than"
         };
-        format!("The lab {outcome} {name}, which missed by {base:.2}°C.")
+        format!("The lab {outcome} {name} ({base:.2}°C error).")
     }
 }
 
@@ -136,7 +135,7 @@ pub(super) fn verdict(e: &Experiment, s: &Score, h: usize, tracked: bool) {
         };
         text += &format!(
             "<strong>{miss:.2}°C average error</strong><span>{count} checked {what}. {}</span>",
-            comparison(s.reference[0], "a constant forecast")
+            comparison(s.reference[0], "assuming no change")
         );
         if s.reference[3].base.n > 0 {
             let p = s.reference[3];
@@ -159,7 +158,7 @@ pub(super) fn verdict(e: &Experiment, s: &Score, h: usize, tracked: bool) {
             } else {
                 "station report"
             };
-            text+=&format!("<span>The lab predicts {:.1}°C at {:02}:{:02} your time. We’ll compare it with the matching {label} when it arrives.</span>",f.t,d.get_hours(),d.get_minutes());
+            text+=&format!("<span>At {:02}:{:02} your time, the lab predicts {:.1}°C. The {label} will let us check it.</span>",d.get_hours(),d.get_minutes(),f.t);
         } else if observed < total {
             text += &format!("<span>Check for delayed {kind} or start a new forecast.</span>");
         }
@@ -180,7 +179,7 @@ pub(super) fn verdict(e: &Experiment, s: &Score, h: usize, tracked: bool) {
 pub(super) fn hour(e: &Experiment, k: usize, at: usize, report: Option<Obs>) {
     let f = &e.run.points[at];
     let help = match k {
-        0 => "Drag the timeline or play through the forecast. Playback moves the cursor through hours already calculated.",
+        0 => "Drag the chart or press Play hours to review the forecast.",
         1 => "Above zero means the forecast was too warm. Gaps mean there was no comparison.",
         2 => "Each line shows what changed when we nudged the starting conditions. A wider band means greater sensitivity.",
         6 => "The forecast is a probability. A wet hour scores 100%, a dry hour 0%. Missing rainfall stays blank.",

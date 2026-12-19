@@ -150,7 +150,7 @@ pub(super) fn load_case() {
         a.nearby.clear();
         a.generation
     });
-    hide("surface", true);
+    navigation::ready(false);
     hide("weather", true);
     hide("recovery", true);
     heading(&app(|a| a.city.0.clone()));
@@ -186,7 +186,7 @@ pub(super) fn load_case() {
                     a.last_check = now();
                     a.active = Some(e)
                 });
-                hide("surface", false);
+                navigation::ready(true);
                 details();
                 draw();
                 app(|a| {
@@ -608,7 +608,7 @@ pub(super) fn restore(i: usize) {
     set("message", "Restored the original run.");
     show_lab();
     el("status").set_class_name("");
-    hide("surface", false);
+    navigation::ready(true);
     details();
     draw();
     if live {
